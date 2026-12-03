@@ -68,6 +68,8 @@ local C = {
     POOL = 40,                -- Blizzard keeps 40 plates at most
     SYNC = 2,                 -- seconds between sync passes
     NAME_GAP = 2,             -- name above the bar
+    SERVICE_ICON = 24,
+    SERVICE_CURSOR = { POINT = "Cursor Crosshair_Point_64", QUEST_PREFIX = "Cursor Crosshair_Quest" },
     LEVEL_GAP = 3,            -- level left of the bar
     AURA_GAP = 2,
     CAST_GAP = 0,             -- cast bar right under the bar's frame
@@ -831,6 +833,11 @@ function NP.Build(parent, sample)
 
     p.name = NewText(overlay)
     p.name:SetWordWrap(false)
+    p.serviceAnchor = CreateFrame("Frame", nil, root)
+    p.serviceAnchor:SetHeight(0)
+    p.serviceAnchor:Hide()
+    p.serviceIcon = p.serviceAnchor:CreateTexture(nil, "OVERLAY")
+    p.serviceIcon:SetSize(C.SERVICE_ICON, C.SERVICE_ICON)
     -- an NPC's title ("General Goods") under a Name Only name (NP.UpdateTitle)
     p.npcTitle = NewText(overlay)
     p.npcTitle:SetWordWrap(false)
@@ -1223,7 +1230,7 @@ function NP.PlaceSides(p, iconOn, textOn)
     -- it. Name Only: over the name (the box is a whole plate wide round a short name).
     local markerSide = (not p.nameOnly) and (questRight and "left" or "right") or nil
     if p.nameOnly then
-        p.raid:SetPoint("BOTTOM", p.name, "TOP", 0, 2)
+        p.raid:SetPoint("BOTTOM", p.serviceAnchor:IsShown() and p.serviceAnchor or p.name, "TOP", 0, 2)
     elseif markerSide == "left" then
         p.raid:SetPoint("RIGHT", leftOf, "LEFT", -gap - roomLeft, 0)
     else
@@ -1608,7 +1615,7 @@ local function LayoutAuras(p, db)
         if row then
             container:ClearAllPoints()
             local point = (row == "left" and "BOTTOMLEFT") or (row == "right" and "BOTTOMRIGHT") or "BOTTOM"
-            container:SetPoint(point, p.box, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
+            container:SetPoint(point, p.serviceAnchor, (row == "left" and "TOPLEFT") or (row == "right" and "TOPRIGHT") or "TOP",
                 (row == "left" and -1 or row == "right" and 1 or 0) * NP.AuraOverhang(p, db),
                 C.AURA_GAP + NP.AuraLift(db, place) + (p.nameAboveLift or 0))
         end
@@ -2035,6 +2042,11 @@ function NP.Layout(p)
         p.npcTitle:Hide()
         if p.guildName then p.guildName:Hide() end
     end
+    p.serviceAnchor:ClearAllPoints()
+    p.serviceAnchor:SetPoint("BOTTOM", p.nameOnly and p.name or p.box, "TOP", 0, 0)
+    p.serviceAnchor:SetWidth(p.plateW or db.width)
+    p.serviceIcon:ClearAllPoints()
+    p.serviceIcon:SetPoint("TOP", p.serviceAnchor, "TOP", 0, p.nameOnly and 0 or (p.nameAboveLift or 0))
     NP.LayoutThreat(p, db)
     -- (again now that nameOnly is known: the raid marker's place depends on it)
     NP.PlaceSides(p)
@@ -2785,8 +2797,33 @@ function NP.FactionShown(setting, unit)
     return flagged and true or false
 end
 
+-- Use the same interaction art as Blizzard's soft-target icon, even without a soft target.
+function NP.UpdateServiceIcon(p)
+    local shown = false
+    if not p.sample and p.unit and p.kind == "friendlyNpc" and not (p.hiddenPlate or p.unitHidden)
+        and SetUnitCursorTexture and UnitIsInteractable and Readable(UnitIsInteractable(p.unit)) == true then
+        shown = Readable(SetUnitCursorTexture(p.serviceIcon, p.unit, nil, nil, true)) == true
+        if shown then
+            local cursor = Readable(p.serviceIcon:GetTextureFilePath())
+            -- Quest indicators belong to Blizzard; the default hand describes no service.
+            shown = type(cursor) == "string" and cursor ~= C.SERVICE_CURSOR.POINT
+                and cursor:sub(1, #C.SERVICE_CURSOR.QUEST_PREFIX) ~= C.SERVICE_CURSOR.QUEST_PREFIX
+        end
+    end
+    p.serviceAnchor:SetShown(shown)
+    -- A zero-height row leaves ordinary aura positions unchanged; services lift the rows above the icon.
+    p.serviceAnchor:SetHeight(shown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
+    if p.serviceShown ~= shown then
+        p.serviceShown = shown
+        NP.PlaceSides(p)
+    end
+    local native = p.moved and p.moved.SoftTargetFrame
+    if native and not native:IsForbidden() then native:SetAlpha(shown and 0 or p.softTargetAlpha) end
+end
+
 function NP.UpdateLevel(p)
     local db, unit = PDB(p), p.unit
+    NP.UpdateServiceIcon(p)
     -- player plates: Faction Icon in the dragon's place (players are never elite or rare)
     local playerKind = NP.PlayerKind(p.kind)
     local showRarity = not p.nameOnly and not playerKind and db.rarityIcon ~= false
@@ -3755,6 +3792,7 @@ local function HideBlizzard(p, unitFrame)
     for _, key in ipairs({ "WidgetContainer", "SoftTargetFrame" }) do
         local child = unitFrame[key]
         if child and not child:IsForbidden() then
+            if key == "SoftTargetFrame" then p.softTargetAlpha = child:GetAlpha() end
             child:SetParent(p.gamePlate)
             p.moved[key] = child
         end
@@ -3771,10 +3809,14 @@ local function ShowBlizzard(p, live)
     if p.quieted then Unquiet(p, live) end
     if p.moved then
         for key, child in pairs(p.moved) do
-            if not child:IsForbidden() then child:SetParent(unitFrame) end
+            if not child:IsForbidden() then
+                if key == "SoftTargetFrame" then child:SetAlpha(p.softTargetAlpha) end
+                child:SetParent(unitFrame)
+            end
             p.moved[key] = nil
         end
     end
+    p.softTargetAlpha = nil
     unitFrame:SetAlpha(1)
     p.blizz = nil
 end
@@ -4102,6 +4144,9 @@ function Release(p)
         NP.Park(p)
     end
     p.gamePlate, p.unit, p.targetShown, p.softShown = nil, nil, nil, nil
+    p.serviceAnchor:Hide()
+    p.serviceAnchor:SetHeight(0)
+    p.serviceShown = false
     p.root:Hide()
     p.highlight:Hide()
     if state.mouseover == p then state.mouseover = nil end
@@ -4148,7 +4193,10 @@ function NP.Sync()
             pcall(ShowBlizzard, p)
             if not plate.UnitFrame:IsForbidden() then HideBlizzard(p, plate.UnitFrame) end
         end
-        if p.unit then pcall(NP.FixQuestie, p) end
+        if p.unit then
+            NP.UpdateServiceIcon(p)
+            pcall(NP.FixQuestie, p)
+        end
     end
     if NP.Sab then NP.Sab.ApplyAll() end
     for _, unit in ipairs(reclaim) do NP.Claim(unit) end

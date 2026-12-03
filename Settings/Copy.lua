@@ -2134,7 +2134,7 @@ ns.Copy = {
             label = L["Out of Range"],
             section = "np.enemyFadeSection",
             tags = { "range fade", "out of range" },
-            tip = L["100% disables attack-range fading. For names beyond nameplate distance, enable enemy player names and choose Hostile Only for NPC Names on Visibility."],
+            tip = L["100% disables attack-range fading. Choose Hostile Only for NPC Names on Visibility to keep distant monster names. Player Names is controlled separately."],
         },
         ["np.rarityIcon"] = {
             desc = L["A gold dragon on elites, a silver one on rares, on the plate's top right corner."],

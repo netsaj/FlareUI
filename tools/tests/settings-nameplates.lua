@@ -380,10 +380,13 @@ set("friendlyTypes", "npcs")
 assert(held.combatFriendly == "010" and friendly == "101" and row("friendlyShow"):Get() == "combat")
 set("stacking", "enemy,friendly")
 assert(mask == 3 and row("stacking"):Get() == "enemy,friendly")
+set("playerNames", "own")
 set("npcNames", "hostileOnly")
 assert(row("npcNames"):Get() == "hostileOnly" and game.UnitNameHostleNPC == "1")
 assert(game.UnitNameNPC == "0" and game.UnitNameFriendlySpecialNPCName == "0" and game.UnitNameInteractiveNPC == "0",
     "distant enemy NPC names do not enable friendly names")
+assert(not E.GetCVarBool("UnitNameEnemyPlayerName") and not E.GetCVarBool("UnitNameFriendlyPlayerName"),
+    "hostile NPC names never enable native names for players of either faction")
 set("npcNames", "hostile")
 assert(game.UnitNameFriendlySpecialNPCName == "1", "the existing tracked-and-hostile preset keeps its behavior")
 set("npcNames", "interactive")

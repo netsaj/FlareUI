@@ -799,8 +799,8 @@ do
     StateRow("np.softScale", 1, scales, true)
     StateRow("np.softAlpha", 2, fades, true)
 end
--- Fading: for every plate, whatever State is picked above
-Row{ key = "np.rangeAlpha", kind = "range", path = "rangeAlpha", choices = Fades(), tab = "targeting", section = "np.fadeSection" }
+-- Attack-range fading leaves Friendly Player and Friendly NPC types unchanged.
+Row{ key = "np.rangeAlpha", kind = "range", path = "rangeAlpha", choices = Fades(), tab = "targeting", section = "np.enemyFadeSection" }
 -- Out of Sight: the game's own fade for units behind walls (FlareUI sets it once picked; before that
 -- the slider shows the game's value)
 local function Sights()
@@ -1277,6 +1277,7 @@ Row{ key = "np.peacefulNames", path = "peacefulNames", tab = "visibility", secti
 local function SetNameCVar(cvar, on) if not InCombatLockdown() then SetCVar(cvar, on and "1" or "0") end end
 -- NPC Names, as Blizzard's own dropdown (the same five settings)
 local NPC_NAMES = {
+    hostileOnly = { UnitNameFriendlySpecialNPCName = "0", UnitNameHostleNPC = "1", UnitNameInteractiveNPC = "0", UnitNameNPC = "0", ShowQuestUnitCircles = "1" },
     tracked = { UnitNameFriendlySpecialNPCName = "1", UnitNameNPC = "0", UnitNameHostleNPC = "0", UnitNameInteractiveNPC = "0", ShowQuestUnitCircles = "0" },
     hostile = { UnitNameFriendlySpecialNPCName = "1", UnitNameHostleNPC = "1", UnitNameInteractiveNPC = "0", UnitNameNPC = "0", ShowQuestUnitCircles = "1" },
     interactive = { UnitNameFriendlySpecialNPCName = "1", UnitNameHostleNPC = "1", UnitNameInteractiveNPC = "1", UnitNameNPC = "0", ShowQuestUnitCircles = "1" },
@@ -1284,13 +1285,14 @@ local NPC_NAMES = {
     none = { UnitNameFriendlySpecialNPCName = "0", UnitNameHostleNPC = "0", UnitNameInteractiveNPC = "0", UnitNameNPC = "0", ShowQuestUnitCircles = "1" },
 }
 Row{ key = "np.npcNames", kind = "choice", tab = "visibility", section = "np.worldNames",
-    choices = { "none", "tracked", "hostile", "interactive", "all" },
+    choices = { "none", "tracked", "hostileOnly", "hostile", "interactive", "all" },
     get = function()
         if GetCVarBool("UnitNameNPC") then return "all" end
         local special, hostile = GetCVarBool("UnitNameFriendlySpecialNPCName"), GetCVarBool("UnitNameHostleNPC")
         if special and hostile and GetCVarBool("UnitNameInteractiveNPC") then return "interactive" end
         if special and hostile then return "hostile" end
         if special then return "tracked" end
+        if hostile and not GetCVarBool("UnitNameInteractiveNPC") then return "hostileOnly" end
         return "none"
     end,
     set = function(value)

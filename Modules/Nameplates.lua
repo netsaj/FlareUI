@@ -72,6 +72,7 @@ local C = {
     EXCLUDE_SERVICE_CURSORS = { point = true, interact = true, gamepadinteract = true, speak = true, attack = true,
         cast = true, inspect = true, holdinghand = true, default = true, none = true, nocursor = true },
     SERVICE_CURSOR_PATTERN = "^Cursor Crosshair_(%a+)_%d+$",
+    SERVICE_FOCUS_UNITS = { "target", "softinteract" },
     SERVICE_PREVIEW = "FlightPath",
     STACKING_CVAR = "nameplateStackingTypes",
     POSITION_CVARS = { nameplateTopInset = "0", nameplateBottomInset = "0", nameplateShowOffscreen = "0" },
@@ -190,7 +191,7 @@ local spare = {}          -- plates not on a game plate
 local byPlate = {}        -- game plate -> our plate
 local stats = { claimed = 0, given = 0, forbidden = 0, secret = 0, failed = 0, stayed = 0, lastError = nil }
 NP.stats = stats
-local state = { role = "damage", tanks = {}, inGroup = false, mouseover = nil }
+local state = { role = "damage", tanks = {}, inGroup = false, mouseover = nil, serviceFocus = {} }
 
 local function DB() return ns.db and ns.db.profile and ns.db.profile.nameplates end
 local settings, pendingSettings   -- applied to live plates, and the selected profile waiting for combat to end
@@ -841,6 +842,7 @@ function NP.Build(parent, sample)
     p.serviceAnchor = CreateFrame("Frame", nil, root)
     p.serviceAnchor:SetHeight(0)
     p.serviceAnchor:Hide()
+    p.serviceShown = false
     p.serviceIcon = p.serviceAnchor:CreateTexture(nil, "OVERLAY")
     p.serviceIcon:SetSize(C.SERVICE_ICON, C.SERVICE_ICON)
     -- an NPC's title ("General Goods") under a Name Only name (NP.UpdateTitle)
@@ -2820,16 +2822,20 @@ function NP.UpdateServiceIcon(p)
             shown = mode and mode ~= "" and not C.EXCLUDE_SERVICE_CURSORS[mode] and not mode:find("quest", 1, true) or false
         end
     end
-    p.serviceAnchor:SetShown(shown)
-    -- A zero-height row leaves ordinary aura positions unchanged; services lift the rows above the icon.
-    p.serviceAnchor:SetHeight(shown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
     if p.serviceShown ~= shown then
+        p.serviceAnchor:SetShown(shown)
+        -- A zero-height row leaves ordinary aura positions unchanged.
+        p.serviceAnchor:SetHeight(shown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
         p.serviceShown = shown
         RequestSideLayout(p)
     end
     local native = p.moved and p.moved.SoftTargetFrame
     -- The world's quest markers stay visible; the native interaction cursor would duplicate them.
-    if native and not native:IsForbidden() then native:SetAlpha(owns and 0 or p.softTargetAlpha) end
+    local suppress = owns and true or false
+    if native and not native:IsForbidden() and p.serviceOwnsNative ~= suppress then
+        native:SetAlpha(suppress and 0 or p.softTargetAlpha)
+        p.serviceOwnsNative = suppress
+    end
 end
 
 function NP.UpdateLevel(p)
@@ -3803,7 +3809,9 @@ local function HideBlizzard(p, unitFrame)
     for _, key in ipairs({ "WidgetContainer", "SoftTargetFrame" }) do
         local child = unitFrame[key]
         if child and not child:IsForbidden() then
-            if key == "SoftTargetFrame" then p.softTargetAlpha = child:GetAlpha() end
+            if key == "SoftTargetFrame" then
+                p.softTargetAlpha, p.serviceOwnsNative = child:GetAlpha(), false
+            end
             child:SetParent(p.gamePlate)
             p.moved[key] = child
         end
@@ -3821,13 +3829,14 @@ local function ShowBlizzard(p, live)
     if p.moved then
         for key, child in pairs(p.moved) do
             if not child:IsForbidden() then
-                if key == "SoftTargetFrame" then child:SetAlpha(p.softTargetAlpha) end
+                if key == "SoftTargetFrame" and p.serviceOwnsNative then child:SetAlpha(p.softTargetAlpha) end
                 child:SetParent(unitFrame)
             end
             p.moved[key] = nil
         end
     end
     p.softTargetAlpha = nil
+    p.serviceOwnsNative = nil
     unitFrame:SetAlpha(1)
     p.blizz = nil
 end
@@ -4084,6 +4093,11 @@ function NP.Claim(unit)
         NP.DispelSide(p)
         NP.QueueAuras(p)
         RegisterUnit(p, unit)
+        if p.kind == "friendlyNpc" and p.tdb.npcServiceIcons then
+            for _, focus in ipairs(C.SERVICE_FOCUS_UNITS) do
+                if C_NamePlate.GetNamePlateForUnit(focus) == plate then state.serviceFocus[focus] = p end
+            end
+        end
         p.targetShown, p.softShown = nil, nil
         NP.StopScale(p)
         p.root:SetScale(1)
@@ -4155,9 +4169,14 @@ function Release(p)
         NP.Park(p)
     end
     p.gamePlate, p.unit, p.targetShown, p.softShown = nil, nil, nil, nil
-    p.serviceAnchor:Hide()
-    p.serviceAnchor:SetHeight(0)
-    p.serviceShown = false
+    if p.serviceShown then
+        p.serviceAnchor:Hide()
+        p.serviceAnchor:SetHeight(0)
+        p.serviceShown = false
+    end
+    for _, focus in ipairs(C.SERVICE_FOCUS_UNITS) do
+        if state.serviceFocus[focus] == p then state.serviceFocus[focus] = nil end
+    end
     p.root:Hide()
     p.highlight:Hide()
     if state.mouseover == p then state.mouseover = nil end
@@ -4386,6 +4405,20 @@ queue.driver:SetScript("OnUpdate", function(self)
     end
 end)
 
+local function QueueServiceFocus(unit)
+    local previous = state.serviceFocus[unit]
+    state.serviceFocus[unit] = nil
+    local db = SharedSettings()
+    if not (db and db.npcServiceIcons) then return end
+    local plate = C_NamePlate.GetNamePlateForUnit(unit)
+    local current = plate and byPlate[plate]
+    if previous then NP.QueuePlate(previous, D.SERVICE) end
+    if current and current.kind == "friendlyNpc" then
+        if current ~= previous then NP.QueuePlate(current, D.SERVICE) end
+        state.serviceFocus[unit] = current
+    end
+end
+
 function NP:OnEvent(event, unit)
     if event == "NAME_PLATE_UNIT_ADDED" then
         NP.Claim(unit)
@@ -4395,10 +4428,11 @@ function NP:OnEvent(event, unit)
         -- unit (a target change, a fight, a settings change) keeps its roleplay name)
         if NP.RP and unit then NP.RP.info[unit] = nil end
     elseif event == "PLAYER_TARGET_CHANGED" then
-        QueueWorld(bor(D.TARGET, D.SERVICE))
+        QueueWorld(D.TARGET)
+        QueueServiceFocus("target")
         if NP.AnyTargetFull() then NP.Relayout() end
     elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
-        QueueWorld(D.SERVICE)
+        QueueServiceFocus("softinteract")
     elseif event == "PLAYER_SOFT_ENEMY_CHANGED" or event == "PLAYER_SOFT_FRIEND_CHANGED" then
         state.softAt = nil   -- (looked up again in the pass: NP.SoftPlates)
         QueueWorld(D.TARGET)

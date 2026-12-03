@@ -53,6 +53,7 @@ end
 do
     local T, state, _, p = setup("friendlyNpc")
     state.cursor = "Cursor Crosshair_UnablePickup_64"
+    T.alias("softinteract", "nameplate1")
     T.NP:OnEvent("PLAYER_SOFT_INTERACT_CHANGED")
     T.NP.updateQueue.driver:RunScript("OnUpdate", 0)
     assert(p.serviceIcon:IsVisible() and p.serviceIcon:GetTexture() == state.cursor)

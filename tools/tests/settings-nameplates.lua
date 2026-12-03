@@ -2,7 +2,7 @@
 local setup = dofile("tools/tests/fixtures/settings-addon.lua")
 local ui, ns = setup()
 local E, S = ui.env, ns.Settings
-local db = { enabled = true, types = {}, smoothBars = true }
+local db = { enabled = true, types = {}, smoothBars = true, npcServiceIcons = false, stablePosition = false }
 ns.db.profile.nameplates = db
 ns.defaults.profile.nameplates = { noTargetScale = 1, targetScale = 1.2, notTargetScale = 0.9, targetAlpha = 1 }
 local game = { nameplateShowEnemies = "1", nameplateOccludedAlphaMult = "0.37" }
@@ -348,6 +348,13 @@ set("buffs", "all")
 assert(not row("auraRows"):IsDisabled())
 
 P:Open("np", "visibility")
+assert(row("npcServiceIcons"):Get() == false and row("stablePosition"):Get() == false)
+set("npcServiceIcons", true)
+assert(db.npcServiceIcons and not db.types.enemyNpc.custom.npcServiceIcons, "the icon switch is shared")
+set("stablePosition", true)
+assert(row("stacking"):IsDisabled() and row("clampTarget"):IsDisabled() and row("showOffscreen"):IsDisabled())
+set("stablePosition", false)
+assert(not row("stacking"):IsDisabled() and not row("showOffscreen"):IsDisabled())
 set("enemyShow", "combat")
 assert(row("enemyShow"):Get() == "combat" and db.enabled and db.enemyInCombat and combatApplied == 1)
 set("enemyShow", "off")

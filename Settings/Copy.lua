@@ -1817,6 +1817,18 @@ ns.Copy = {
             section = "np.platesBehaviour",
             tags = { "clamp", "target off screen", "screen edge" },
         },
+        ["np.npcServiceIcons"] = {
+            desc = L["Shows the game's service icons above friendly NPC names and bars, such as flight masters and vendors."],
+            label = L["NPC Service Icons"],
+            section = "np.platesBehaviour",
+            tip = L["Blizzard's interaction hints keep their own settings when this is off. Quest and raid markers keep their own controls."],
+        },
+        ["np.stablePosition"] = {
+            desc = L["Keeps plates above units instead of moving them apart or keeping them on screen."],
+            label = L["Stable Position"],
+            section = "np.platesBehaviour",
+            tip = L["Plates may overlap or leave the screen. Normal camera perspective still applies. Turning this off restores your previous display settings."],
+        },
         ["np.clickThrough"] = {
             desc = L["Plates of every type can't be clicked; clicks go to the world."],
             label = L["Click-Through"],

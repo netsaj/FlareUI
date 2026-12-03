@@ -457,9 +457,10 @@ end
 -- NAME ONLY MODE greys nothing: Show Whole Plate and Show Target's Plate give a
 -- Name Only plate its bar back, so every row stays something the player may want to set
 -- (AstroFox) the Visibility tab is Blizzard's own nameplate settings, and In Combat keeps
--- working with the module off: its rows stay usable then, so it can be switched back. Only these
--- two act on FlareUI's plates alone.
-local FLAREUI_ONLY = { ["np.enemyTypes"] = true, ["np.clampTarget"] = true }
+-- working with the module off: its rows stay usable then, so it can be switched back. These
+-- exceptions act on FlareUI's plates alone.
+local FLAREUI_ONLY = { ["np.enemyTypes"] = true, ["np.clampTarget"] = true,
+    ["np.npcServiceIcons"] = true, ["np.stablePosition"] = true }
 local function Row(def)
     def.apply = def.apply or Refresh
     if def.tab == "visibility" and not FLAREUI_ONLY[def.key] and def.ignoreModule == nil then def.ignoreModule = true end
@@ -1236,6 +1237,9 @@ end
 -- showed plates only in a fight. Always in either Show row now turns it on.)
 
 -- BEHAVIOUR: Stacking, then the switches in pairs
+Row{ key = "np.npcServiceIcons", path = "npcServiceIcons", tab = "visibility", section = "np.platesBehaviour", half = true, disabled = Locked }
+Row{ key = "np.stablePosition", path = "stablePosition", tab = "visibility", section = "np.platesBehaviour", half = true, disabled = Locked }
+local function PositionLocked() return Locked() or S:GetPath("nameplates.stablePosition") end
 local STACK = { enemy = 1, friendly = 2 }
 local function StackOn(index)
     local ok, on = pcall(C_CVar.GetCVarBitfield, "nameplateStackingTypes", index)
@@ -1257,14 +1261,14 @@ Row{ key = "np.stacking", kind = "dropdown", tab = "visibility", section = "np.p
         local mask = (on.enemy and 1 or 0) + (on.friendly and 2 or 0)
         pcall(CVarCallbackRegistry.SetCVarBitfieldMask, CVarCallbackRegistry, "nameplateStackingTypes", mask)
     end,
-    disabled = Locked, apply = function() end }
+    disabled = PositionLocked, apply = function() end }
 -- Keep Target on Screen (on): your target's plate stays at the screen's edge when the unit is off it
 Row{ key = "np.clampTarget", path = "clampTarget", tab = "visibility", section = "np.platesBehaviour", half = true,
-    disabled = function() local np = NP() return not (np and np.ClampCVar and np.ClampCVar()) end }
+    disabled = function() local np = NP() return PositionLocked() or not (np and np.ClampCVar and np.ClampCVar()) end }
 Row{ key = "np.showOffscreen", tab = "visibility", section = "np.platesBehaviour", half = true,
     get = function() return GetCVarBool("nameplateShowOffscreen") end,
     set = function(on) SetGameCVar("nameplateShowOffscreen", on) end,
-    disabled = Locked, apply = function() end }
+    disabled = PositionLocked, apply = function() end }
 Row{ key = "np.clickThrough", path = "clickThrough", tab = "visibility", section = "np.platesBehaviour", half = true }
 -- (no Realm Names: Forever has no realms) Name Only While Unattackable, off (Nameplates.lua NP.Peaceful)
 Row{ key = "np.peacefulNames", path = "peacefulNames", tab = "visibility", section = "np.platesBehaviour", half = true }

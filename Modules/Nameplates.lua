@@ -30,7 +30,7 @@ local NP = ns.Nameplates
 local D = {
     HEALTH = 1, MAXHEALTH = 2, HEALS = 4, ABSORB = 8, COLOR = 16, NAME = 32, LEVEL = 64,
     CAST = 128, RAID = 256, QUEST = 512, TARGET = 1024, FADE = 2048,
-    MOUSEOVER = 4096, GROUP = 8192, ROLE = 16384, SPELLS = 32768,
+    MOUSEOVER = 4096, GROUP = 8192, ROLE = 16384, SPELLS = 32768, SERVICE = 65536,
 }
 local band, bor = bit.band, bit.bor
 local healthBits = bor(D.HEALTH, D.MAXHEALTH)
@@ -69,7 +69,12 @@ local C = {
     SYNC = 2,                 -- seconds between sync passes
     NAME_GAP = 2,             -- name above the bar
     SERVICE_ICON = 24,
-    SERVICE_CURSOR = { POINT = "Cursor Crosshair_Point_64", QUEST_PREFIX = "Cursor Crosshair_Quest" },
+    EXCLUDE_SERVICE_CURSORS = { point = true, interact = true, gamepadinteract = true, speak = true, attack = true,
+        cast = true, inspect = true, holdinghand = true, default = true, none = true, nocursor = true },
+    SERVICE_CURSOR_PATTERN = "^Cursor Crosshair_(%a+)_%d+$",
+    SERVICE_PREVIEW = "FlightPath",
+    STACKING_CVAR = "nameplateStackingTypes",
+    POSITION_CVARS = { nameplateTopInset = "0", nameplateBottomInset = "0", nameplateShowOffscreen = "0" },
     LEVEL_GAP = 3,            -- level left of the bar
     AURA_GAP = 2,
     CAST_GAP = 0,             -- cast bar right under the bar's frame
@@ -2799,15 +2804,20 @@ end
 
 -- Use the same interaction art as Blizzard's soft-target icon, even without a soft target.
 function NP.UpdateServiceIcon(p)
+    local db = SharedSettings(p.sample) or {}
+    local owns = db.npcServiceIcons and not p.sample and p.unit and p.kind == "friendlyNpc" and SetUnitCursorTexture
     local shown = false
-    if not p.sample and p.unit and p.kind == "friendlyNpc" and not (p.hiddenPlate or p.unitHidden)
-        and SetUnitCursorTexture and UnitIsInteractable and Readable(UnitIsInteractable(p.unit)) == true then
-        shown = Readable(SetUnitCursorTexture(p.serviceIcon, p.unit, nil, nil, true)) == true
+    if p.sample then
+        shown = db.npcServiceIcons == true and p.kind == "friendlyNpc" and C_Texture.GetAtlasInfo(C.SERVICE_PREVIEW) ~= nil
+        if shown then p.serviceIcon:SetAtlas(C.SERVICE_PREVIEW) end
+    elseif owns and not (p.hiddenPlate or p.unitHidden) then
+        shown = Readable(SetUnitCursorTexture(p.serviceIcon, p.unit, nil, true, true)) == true
         if shown then
             local cursor = Readable(p.serviceIcon:GetTextureFilePath())
-            -- Quest indicators belong to Blizzard; the default hand describes no service.
-            shown = type(cursor) == "string" and cursor ~= C.SERVICE_CURSOR.POINT
-                and cursor:sub(1, #C.SERVICE_CURSOR.QUEST_PREFIX) ~= C.SERVICE_CURSOR.QUEST_PREFIX
+            -- An unavailable interaction still identifies its service; all quest variants stay Blizzard's.
+            local mode = type(cursor) == "string" and cursor:match(C.SERVICE_CURSOR_PATTERN)
+            mode = mode and mode:lower():gsub("^unable", ""):gsub("error$", "")
+            shown = mode and mode ~= "" and not C.EXCLUDE_SERVICE_CURSORS[mode] and not mode:find("quest", 1, true) or false
         end
     end
     p.serviceAnchor:SetShown(shown)
@@ -2815,10 +2825,11 @@ function NP.UpdateServiceIcon(p)
     p.serviceAnchor:SetHeight(shown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
     if p.serviceShown ~= shown then
         p.serviceShown = shown
-        NP.PlaceSides(p)
+        RequestSideLayout(p)
     end
     local native = p.moved and p.moved.SoftTargetFrame
-    if native and not native:IsForbidden() then native:SetAlpha(shown and 0 or p.softTargetAlpha) end
+    -- The world's quest markers stay visible; the native interaction cursor would duplicate them.
+    if native and not native:IsForbidden() then native:SetAlpha(owns and 0 or p.softTargetAlpha) end
 end
 
 function NP.UpdateLevel(p)
@@ -3616,7 +3627,7 @@ local function OnUnitEvent(self, event, unit)
         -- a pull sends many of these per mob in one frame: one repaint per frame
         NP.QueuePlate(p, D.COLOR)
     elseif event == "UNIT_NAME_UPDATE" then
-        NP.QueuePlate(p, bor(D.NAME, D.COLOR))
+        NP.QueuePlate(p, bor(D.NAME, D.COLOR, D.SERVICE))
     elseif event == "UNIT_LEVEL" or event == "UNIT_CLASSIFICATION_CHANGED" then
         NP.QueuePlate(p, D.LEVEL)
     end
@@ -4307,6 +4318,7 @@ local function FlushPlate(p, mask, targetPlate)
     if band(mask, healthOrHealBits) ~= 0 then ns.SafeCall("Nameplates Health", FlushHealth, p, mask) end
     if color then ns.SafeCall("Nameplates Color", NP.UpdateColor, p) end
     if band(mask, nameOrLevelBits) ~= 0 then ns.SafeCall("Nameplates Name and Level", FlushNameAndLevel, p, mask) end
+    if band(mask, D.SERVICE) ~= 0 and band(mask, D.LEVEL) == 0 then ns.SafeCall("Nameplates Service", NP.UpdateServiceIcon, p) end
     if cast then ns.SafeCall("Nameplates Cast", NP.FlushCast, p) end
     if band(mask, D.RAID) ~= 0 then ns.SafeCall("Nameplates Raid Marker", NP.UpdateRaid, p) end
     if quest then ns.SafeCall("Nameplates Quest", NP.UpdateQuest, p) end
@@ -4333,7 +4345,7 @@ end
 queue.driver:SetScript("OnUpdate", function(self)
     local world = queue.world
     queue.world = 0
-    local all = band(world, bor(D.COLOR, D.TARGET, D.RAID, D.QUEST))
+    local all = band(world, bor(D.COLOR, D.TARGET, D.RAID, D.QUEST, D.SERVICE))
     if band(world, D.GROUP) ~= 0 then
         NP.UpdateGroup()
         NP.UpdateRole()
@@ -4383,8 +4395,10 @@ function NP:OnEvent(event, unit)
         -- unit (a target change, a fight, a settings change) keeps its roleplay name)
         if NP.RP and unit then NP.RP.info[unit] = nil end
     elseif event == "PLAYER_TARGET_CHANGED" then
-        QueueWorld(D.TARGET)
+        QueueWorld(bor(D.TARGET, D.SERVICE))
         if NP.AnyTargetFull() then NP.Relayout() end
+    elseif event == "PLAYER_SOFT_INTERACT_CHANGED" then
+        QueueWorld(D.SERVICE)
     elseif event == "PLAYER_SOFT_ENEMY_CHANGED" or event == "PLAYER_SOFT_FRIEND_CHANGED" then
         state.softAt = nil   -- (looked up again in the pass: NP.SoftPlates)
         QueueWorld(D.TARGET)
@@ -4451,7 +4465,7 @@ local GLOBAL_EVENTS = {
     "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
     "RAID_TARGET_UPDATE", "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "UPDATE_SHAPESHIFT_FORM",
     "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE", "UNIT_QUEST_LOG_CHANGED",
-    "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED",
+    "PLAYER_FOCUS_CHANGED", "SPELLS_CHANGED", "PLAYER_SOFT_ENEMY_CHANGED", "PLAYER_SOFT_FRIEND_CHANGED", "PLAYER_SOFT_INTERACT_CHANGED",
 }
 
 --------------------------------------------------
@@ -4592,7 +4606,8 @@ function NP.SampleAuras(p, db)
         local look = AuraLook(size, isDebuff, db)
         local cell = (look and look.cellHeight or size) + C.AURA_GAP
         local place = isDebuff and "debuffs" or "buffs"
-        local x, y = (i - 1) % per * (size + C.AURA_GAP), C.AURA_GAP + math_floor((i - 1) / per) * cell + NP.AuraLift(db, place) + (p.nameAboveLift or 0)
+        local x, y = (i - 1) % per * (size + C.AURA_GAP), C.AURA_GAP + math_floor((i - 1) / per) * cell + NP.AuraLift(db, place)
+            + (p.nameAboveLift or 0) + (p.serviceShown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
         local row = NP.AuraRowSide(db, place)
         if row == "right" then return "BOTTOMRIGHT", "TOPRIGHT", -x, y end
         if row == "left" then return "BOTTOMLEFT", "TOPLEFT", x, y end
@@ -4666,6 +4681,7 @@ function NP.DrawSample(f, kind)
     end
     p.kind, p.tdb = db.kind, db
     NP.Layout(p)
+    NP.UpdateServiceIcon(p)
     p.holder:SetParent(f)
     p.holder:ClearAllPoints()
     p.holder:SetAllPoints(f)
@@ -4684,6 +4700,7 @@ function NP.DrawSample(f, kind)
     local bLines = Lines(db.buffs ~= "off" and "buff", db.buffSize, db.buffMax)
     -- (stacked rows: one above the other)
     local top = 12 + (NP.AuraStack(db) and (dLines + bLines) or math_max(dLines, bLines)) + (p.nameAboveLift or 0)
+        + (p.serviceShown and (C.SERVICE_ICON + C.AURA_GAP) or 0)
     p.root:SetPoint("TOP", f, "TOP", 0, -top)
     p.root:Show()
     -- sample values
@@ -5179,14 +5196,25 @@ function NP.PinZoom()
     for _, name in ipairs(C.ZOOM_CVARS) do want[name] = C.ZOOM_VALUES[name] or "1" end
     if db.obscuredAlpha then want.nameplateOccludedAlphaMult = string.format("%.2f", db.obscuredAlpha) end
     local clamp = NP.ClampCVar()
-    if clamp and db.clampTarget then want[clamp] = "1" end
+    if clamp then
+        if db.stablePosition then want[clamp] = "0"
+        elseif db.clampTarget then want[clamp] = "1" end
+    end
+    if db.stablePosition then
+        for name, value in pairs(C.POSITION_CVARS) do want[name] = value end
+        want[C.STACKING_CVAR] = "0"
+    end
     local global, char = NP.ZoomBackups()
     for name, value in pairs(want) do
         local now = C_CVar.GetCVar(name)
         if now ~= nil then
             local backup = NP.ZoomBackupFor(name, global, char)
             if backup[name] == nil then backup[name] = now end
-            if tonumber(now) ~= tonumber(value) then pcall(SetCVar, name, value) end
+            if name == C.STACKING_CVAR then
+                pcall(CVarCallbackRegistry.SetCVarBitfieldMask, CVarCallbackRegistry, name, 0)
+            elseif tonumber(now) ~= tonumber(value) then
+                pcall(SetCVar, name, value)
+            end
         end
     end
     -- no longer set by FlareUI: back as it was

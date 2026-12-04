@@ -11,7 +11,7 @@ ns.db.profile.nameplates = { enabled = true, combatPlates = "friendly,enemy,enem
 ns.defaults.profile.nameplates = { plate = "bar", castTimer = true, auraRows = "stacked" }
 ns.db.global = {}
 
-local units, plates = {}, {}
+local units, plates, aliases = {}, {}, {}
 env.canaccessvalue = function() return true end
 env.canaccessallvalues = function() return true end
 env.UnitCanAttack = function(_, unit) return units[unit] ~= nil end
@@ -68,7 +68,7 @@ env.C_QuestLog = { UnitIsRelatedToActiveQuest = function() return false end }
 env.C_Spell = { GetSpellName = function(id) return "Spell " .. id end, IsSpellInRange = function() return true end }
 local size = { 110, 17 }
 env.C_NamePlate = {
-    GetNamePlateForUnit = function(unit) return plates[unit] end,
+    GetNamePlateForUnit = function(unit) return plates[aliases[unit] or unit] end,
     GetNamePlates = function()
         local list = {}
         for _, plate in pairs(plates) do list[#list + 1] = plate end
@@ -123,4 +123,5 @@ end
 -- our plate on a game plate, while it holds a unit
 T.parts = NP.PartsFor
 T.stats = NP.stats
+function T.alias(alias, unit) aliases[alias] = unit end
 return T

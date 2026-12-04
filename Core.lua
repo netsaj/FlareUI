@@ -1143,6 +1143,7 @@ local defaults = {
             targetArrowSide = "both",   -- both | left | right | top
             castKickMark = false,       -- Kick Ready Mark: where on the cast your interrupt will be ready
             clampTarget = true,         -- Keep Target on Screen (the game's own setting, set while on)
+            npcServiceIcons = false, stablePosition = false,
             -- obscuredAlpha = 0.4 once picked: Out of Sight opacity (the game's own; untouched until then)
             plate = "bar",              -- Plate: blizzard | bar | name (Name Only) | hidden; per type below
             rarityIcon = true,          -- Rarity Icon: the gold elite / silver rare dragon on the bar's end

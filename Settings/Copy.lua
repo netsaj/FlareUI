@@ -1817,6 +1817,18 @@ ns.Copy = {
             section = "np.platesBehaviour",
             tags = { "clamp", "target off screen", "screen edge" },
         },
+        ["np.npcServiceIcons"] = {
+            desc = L["Shows the game's service icons above friendly NPC names and bars, such as flight masters and vendors."],
+            label = L["NPC Service Icons"],
+            section = "np.platesBehaviour",
+            tip = L["Blizzard's interaction hints keep their own settings when this is off. Quest and raid markers keep their own controls."],
+        },
+        ["np.stablePosition"] = {
+            desc = L["Keeps plates above units instead of moving them apart or keeping them on screen."],
+            label = L["Stable Position"],
+            section = "np.platesBehaviour",
+            tip = L["Plates may overlap or leave the screen. Normal camera perspective still applies. Turning this off restores your previous display settings."],
+        },
         ["np.clickThrough"] = {
             desc = L["Plates of every type can't be clicked; clicks go to the world."],
             label = L["Click-Through"],
@@ -2070,7 +2082,7 @@ ns.Copy = {
             tags = { "target health bar", "name only target", "show bar on target" },
         },
         ["np.npcNames"] = {
-            choices = { L["None"], L["Quest NPCs"], L["Hostile"], L["Interactive"], L["All"] },
+            choices = { L["None"], L["Quest NPCs"], L["Hostile Only"], L["Hostile and Quest NPCs"], L["Interactive"], L["All"] },
             desc = L["Which NPCs show a name over their head."],
             label = L["NPC Names"],
             section = "np.worldNames",
@@ -2080,7 +2092,7 @@ ns.Copy = {
             label = L["Out of Sight"],
             section = "np.fadeSection",
             tags = { "obscured", "occluded", "line of sight", "behind walls" },
-            tip = L["This is a game setting. FlareUI leaves it alone until you move the slider."],
+            tip = L["This game setting affects every nameplate. FlareUI leaves it alone until you move the slider."],
         },
         ["np.peacefulNames"] = {
             desc = L["Enemy NPCs you can't attack yet show only their name. Their full plate comes back once you can attack them."],
@@ -2118,11 +2130,11 @@ ns.Copy = {
             tip = L["Open world only. Questie's nameplate icons take over when they're on."],
         },
         ["np.rangeAlpha"] = {
-            desc = L["Plates of units out of your spells' range fade to this opacity."],
+            desc = L["Plates outside your attack range fade to this opacity. Friendly Player and Friendly NPC types are unaffected."],
             label = L["Out of Range"],
-            section = "np.fadeSection",
+            section = "np.enemyFadeSection",
             tags = { "range fade", "out of range" },
-            tip = L["Uses your class's own spells, so it means range for you."],
+            tip = L["100% disables attack-range fading. Choose Hostile Only for NPC Names on Visibility to keep distant monster names. Player Names is controlled separately."],
         },
         ["np.rarityIcon"] = {
             desc = L["A gold dragon on elites, a silver one on rares, on the plate's top right corner."],
@@ -3475,7 +3487,8 @@ ns.Copy = {
         ["np.castFrame"] = L["Frame"],
         ["np.ccSection"] = L["Crowd Control"],
         ["np.debuffSection"] = L["Debuffs"],
-        ["np.fadeSection"] = L["Fading"],
+        ["np.enemyFadeSection"] = L["Enemy Fading"],
+        ["np.fadeSection"] = L["Shared Fading"],
         ["np.fonts"] = L["Nameplates"],
         ["np.frameSection"] = L["Frame"],
         ["np.health"] = L["Text"],

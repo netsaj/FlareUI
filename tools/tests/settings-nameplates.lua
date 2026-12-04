@@ -2,7 +2,7 @@
 local setup = dofile("tools/tests/fixtures/settings-addon.lua")
 local ui, ns = setup()
 local E, S = ui.env, ns.Settings
-local db = { enabled = true, types = {}, smoothBars = true }
+local db = { enabled = true, types = {}, smoothBars = true, npcServiceIcons = false, stablePosition = false }
 ns.db.profile.nameplates = db
 ns.defaults.profile.nameplates = { noTargetScale = 1, targetScale = 1.2, notTargetScale = 0.9, targetAlpha = 1 }
 local game = { nameplateShowEnemies = "1", nameplateOccludedAlphaMult = "0.37" }
@@ -348,6 +348,13 @@ set("buffs", "all")
 assert(not row("auraRows"):IsDisabled())
 
 P:Open("np", "visibility")
+assert(row("npcServiceIcons"):Get() == false and row("stablePosition"):Get() == false)
+set("npcServiceIcons", true)
+assert(db.npcServiceIcons and not db.types.enemyNpc.custom.npcServiceIcons, "the icon switch is shared")
+set("stablePosition", true)
+assert(row("stacking"):IsDisabled() and row("clampTarget"):IsDisabled() and row("showOffscreen"):IsDisabled())
+set("stablePosition", false)
+assert(not row("stacking"):IsDisabled() and not row("showOffscreen"):IsDisabled())
 set("enemyShow", "combat")
 assert(row("enemyShow"):Get() == "combat" and db.enabled and db.enemyInCombat and combatApplied == 1)
 set("enemyShow", "off")
@@ -373,10 +380,20 @@ set("friendlyTypes", "npcs")
 assert(held.combatFriendly == "010" and friendly == "101" and row("friendlyShow"):Get() == "combat")
 set("stacking", "enemy,friendly")
 assert(mask == 3 and row("stacking"):Get() == "enemy,friendly")
+set("playerNames", "own")
+set("npcNames", "hostileOnly")
+assert(row("npcNames"):Get() == "hostileOnly" and game.UnitNameHostleNPC == "1")
+assert(game.UnitNameNPC == "0" and game.UnitNameFriendlySpecialNPCName == "0" and game.UnitNameInteractiveNPC == "0",
+    "distant enemy NPC names do not enable friendly names")
+assert(not E.GetCVarBool("UnitNameEnemyPlayerName") and not E.GetCVarBool("UnitNameFriendlyPlayerName"),
+    "hostile NPC names never enable native names for players of either faction")
+set("npcNames", "hostile")
+assert(game.UnitNameFriendlySpecialNPCName == "1", "the existing tracked-and-hostile preset keeps its behavior")
 set("npcNames", "interactive")
 assert(row("npcNames"):Get() == "interactive" and game.UnitNameNPC == "0" and game.ShowQuestUnitCircles == "1")
 set("playerNames", "own,enemy")
 assert(row("playerNames"):Get() == "own,enemy" and game.UnitNameOwn == "1")
+assert(E.GetCVarBool("UnitNameEnemyPlayerName") and not E.GetCVarBool("UnitNameFriendlyPlayerName"))
 ui.combat = true
 set("npcNames", "all")
 set("enemyShow", "always")

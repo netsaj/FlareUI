@@ -1237,7 +1237,10 @@ function NP.PlaceSides(p, iconOn, textOn)
     -- it. Name Only: over the name (the box is a whole plate wide round a short name).
     local markerSide = (not p.nameOnly) and (questRight and "left" or "right") or nil
     if p.nameOnly then
-        p.raid:SetPoint("BOTTOM", p.serviceAnchor:IsShown() and p.serviceAnchor or p.name, "TOP", 0, 2)
+        local anchor = p.serviceAnchor:IsShown() and p.serviceAnchor or p.name
+        -- Leave a row for the native world quest marker, which addons cannot reposition.
+        local gap = anchor == p.name and C.SERVICE_ICON + C.AURA_SIDE_GAP or 2
+        p.raid:SetPoint("BOTTOM", anchor, "TOP", 0, gap)
     elseif markerSide == "left" then
         p.raid:SetPoint("RIGHT", leftOf, "LEFT", -gap - roomLeft, 0)
     else

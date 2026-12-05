@@ -33,10 +33,10 @@ for _, kind in ipairs({ "enemyNpc", "friendlyNpc", "friendlyPlayer" }) do
                 assert(p.raid:IsVisible() and p.raid.raidIndex == mark,
                     kind .. "/" .. preset .. ": assigned marks must remain visible")
                 if p.nameOnly and not p.serviceShown then
-                    local _, anchor, _, offset = p.raid:GetPoint(1)
-                    assert(anchor == p.name)
-                    assert(offset - p.raid:GetWidth() / 2 >= p.serviceIcon:GetWidth() / 2 + NP.C.AURA_SIDE_GAP,
-                        "raid marks must clear the center column used by native quest markers")
+                    local point, anchor, relative, x, y = p.raid:GetPoint(1)
+                    assert(point == "BOTTOM" and anchor == p.name and relative == "TOP" and x == 0)
+                    assert(y >= p.serviceIcon:GetHeight() + NP.C.AURA_SIDE_GAP,
+                        "raid marks must sit above the native quest marker row")
                 end
             end
             index = nil

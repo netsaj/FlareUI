@@ -1238,9 +1238,9 @@ function NP.PlaceSides(p, iconOn, textOn)
     local markerSide = (not p.nameOnly) and (questRight and "left" or "right") or nil
     if p.nameOnly then
         local anchor = p.serviceAnchor:IsShown() and p.serviceAnchor or p.name
-        -- Native world quest markers occupy the center above the name, outside addon control.
-        local offset = anchor == p.name and ((p.raidSize or C.RAID) + C.SERVICE_ICON) / 2 + C.AURA_SIDE_GAP or 0
-        p.raid:SetPoint("BOTTOM", anchor, "TOP", offset, 2)
+        -- Leave a row for the native world quest marker, which addons cannot reposition.
+        local gap = anchor == p.name and C.SERVICE_ICON + C.AURA_SIDE_GAP or 2
+        p.raid:SetPoint("BOTTOM", anchor, "TOP", 0, gap)
     elseif markerSide == "left" then
         p.raid:SetPoint("RIGHT", leftOf, "LEFT", -gap - roomLeft, 0)
     else
@@ -1844,7 +1844,6 @@ function NP.Layout(p)
     ns.SeedFont(DB(), "healthFont", "questFont", "questFontSeeded")
     ApplyFontTo(p.questText, db.questFont or db.healthFont)
     p.questText:SetTextColor(1, 0.82, 0)
-    p.raidSize = markSize
     p.raid:SetSize(markSize, markSize)
     NP.PlaceSides(p)
 

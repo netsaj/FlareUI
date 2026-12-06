@@ -205,10 +205,8 @@ end
 -- TRP3's "Customize Names" nameplate setting at Original Name: the player wants game names
 function ns.RP.Wanted()
     local settings = _G.TRP3_NamePlatesSettings
-    local config = _G.TRP3_API and _G.TRP3_API.configuration
-    if not (settings and settings.CustomizeNames and config and config.getValue) then return true end
-    local ok, value = pcall(config.getValue, settings.CustomizeNames)
-    return not (ok and value == "OriginalName")
+    local modes = _G.TRP3_NamePlateUnitNameDisplayMode
+    return not (settings and modes and modes.OriginalName and settings.CustomizeNames == modes.OriginalName)
 end
 -- the roleplay name for this pick (full: false first, true full, "lastname" last), or nil
 function ns.RP.Name(unit, full)
@@ -689,6 +687,7 @@ local defaults = {
             threatPullLine = true,      -- Threat tab: a line on the bars where you would pull the mob
             threatPullFlash = true,     -- Threat tab: your bar flashes as you near that line
             threatPullSound = false,    -- Pull Warning Sound: once as Pull Warning starts
+            threatPullSoundKit = "raidwarning",   -- which: raidwarning | bosswhisper | readycheck | alarm
             threatTankLead = true,      -- Threat tab: the tank's percent is its threat against second place (125%), not 100%
             threatValueDisplay = "percent", -- Threat tab: "both" / "percent" / "value"
             threatWindow = false,       -- Separate Window: threat in its own window, no Threat tab
@@ -1131,7 +1130,9 @@ local defaults = {
             friendlyInCombat = false,   -- Show Friendly Plates > In Combat
             combatPlates = "friendlyPlayer", -- Show Whole Plate > When You Fight (Name Only Mode): types that leave Name Only in your fights
             fightingPlates = "friendlyPlayer", -- Show Whole Plate > When It Fights: types that leave Name Only while the unit itself fights
+            outsidePlates = "none",     -- Show Whole Plate > Outside Cities: types that leave Name Only while you are not resting (12-06, off)
             threatPercent = false,      -- Threat Percentage (false | "groups" | "instances" | true): your threat % in the bar's middle, coloured as the unit frames' Threat Text
+            threatSide = "right",       -- Threat Text's side (left | right): outside the level box or disc on its side
             peacefulNames = true,       -- Name Only While Unattackable: enemy NPCs you can't attack show only their name
             enemyPlayers = true, enemyNpcs = true,   -- Enemy Types: FlareUI's plates for enemy players / NPCs
             kickReady = false,          -- Kick Ready: interruptible casts in their own colour while your interrupt is ready
@@ -3356,10 +3357,12 @@ do
         if spec and spec.keep then
             local rest, kept = C.SplitKeep(value, spec)
             if spec.keep[choice] then
-                local on = not C.Has(value, choice)
+                -- (kept ticks with a rival are a radio pair: Nameplates' Threat Text Left / Right)
+                local rival = spec.rivals and spec.rivals[choice]
+                local on = rival and true or not C.Has(value, choice)
                 local list = { rest }
                 for token in pairs(spec.keep) do
-                    if (token == choice and on) or (token ~= choice and C.Has(value, token)) then list[#list + 1] = token end
+                    if (token == choice and on) or (token ~= choice and token ~= rival and C.Has(value, token)) then list[#list + 1] = token end
                 end
                 return table.concat(list, ",")
             end

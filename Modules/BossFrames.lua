@@ -87,7 +87,7 @@ local view = setmetatable({}, { __index = function(_, key)
     if key == "icons" then
         ICONS.raidIcon.shown = db.raidIcon ~= false
         ICONS.classification.shown = db.classIcon ~= false
-        -- (11-30) High Level Skull: the switch saves under db.icons; the ring and level text read it here
+        -- High Level Skull: the switch saves under db.icons; the ring and level text read it here
         ICONS.highSkull = db.icons and db.icons.highSkull or nil
         return ICONS
     end
@@ -388,7 +388,7 @@ local function BuildSettings()
         -- (no Show Name: Forever Style's name box always shows the name, as Blizzard's)
         { name = L["Show Level"], kind = LEM.SettingType.Checkbox, default = D.showLevel ~= false, get = get("showLevel"), set = set("showLevel") },
         K.ValuesOnHoverSetting(get("valuesOnHover"), set("valuesOnHover")),
-        -- (#262) not on Forever Style's plate (its name box)
+        -- not on Forever Style's plate (its name box)
         K.TwoLineSetting(get("twoLineText"), set("twoLineText"), onPlate),
         -- Level Disc Scale (per frame): the ring styles' level disc, with Show Level on
         { name = L["Level Disc Scale"], kind = LEM.SettingType.Slider, default = 100, minValue = 50, maxValue = 100, valueStep = 5,
@@ -485,6 +485,8 @@ local function BuildSettings()
           get = function() return ns.CastGlowOn(get("castGlow")()) end,
           set = function(layoutName, value) set("castGlow")(layoutName, value and true or false) end,
           hidden = noCast, desc = L["A bright edge at the front of the cast, as on Blizzard's cast bars."] },
+        ns.UnitFrames.KickReadySetting(function(key) return get(key)() end,
+            function(layoutName, key, value) set(key)(layoutName, value) end, noCast),
     })
 
     -- no Right of the Frame (the frames sit at the screen's right edge); clashing places grey out

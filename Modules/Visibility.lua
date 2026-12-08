@@ -156,7 +156,17 @@ local HIDE_FRAMES = {
     possess = "PossessActionBar", totem = "MultiCastActionBarFrame", raid = "CompactRaidFrameManager",
 }
 
+-- FlareUI's own bars 1-8 and gryphons, while they're in use (ActionBarsOwn.lua)
+local function OwnFrame(key)
+    local own = ns.OwnBars
+    if not (own and own.Active and own.Active()) then return nil end
+    return own.Holder(key) or own.Cap(key)
+end
+Visibility.OwnFrame = OwnFrame
+
 local function GetFrame(key)
+    local ownFrame = OwnFrame(key)
+    if ownFrame then return ownFrame end
     if key == "xp" then
         return ns.XPBar and ns.XPBar.GetFrame and ns.XPBar:GetFrame() or nil
     elseif key == "buffs" or key == "debuffs" then
@@ -193,6 +203,13 @@ end
 -- On Forever each end cap is its own Edit Mode system and ignores its parent's alpha: bar 1's fade
 -- is applied to them too
 local function ForEachEndCap(func, ...)
+    -- FlareUI's own gryphons, while they're in use
+    local left, right = OwnFrame("capLeft"), OwnFrame("capRight")
+    if left or right then
+        if left then func(left, ...) end
+        if right then func(right, ...) end
+        return
+    end
     local caps = _G.MainActionBar and _G.MainActionBar.EndCaps
     if not caps then return end
     if caps.LeftEndCap then func(caps.LeftEndCap, ...) end
@@ -340,7 +357,7 @@ end
 -- only out of a fight: as one starts every such bar gets its mouse back for the fight (a condition can show
 -- it there), except one on Never. A bar whose buttons another addon moved is left to that addon.
 Visibility.mouseOff = {}   -- key -> the bar frame whose buttons have no mouse now
--- (12-04, passage) the micro menu and the bag bar too: on Never they were see-through but still took clicks
+-- the micro menu and the bag bar too: on Never they are see-through and must not take clicks
 function Visibility.TakesClickRule(key)
     return key == "pet" or key == "stance" or key == "menu" or key == "bags" or key:match("^bar[1-8]$") ~= nil
 end
@@ -542,7 +559,7 @@ local function ElementOn(e)
         local db = ns.db and ns.db.profile and ns.db.profile[e.module]
         return db and db.enabled or false
     end
-    -- (the gryphons fade with the action bars, like bar 1: FlareUI doesn't otherwise touch them, 7.1.8)
+    -- (the gryphons fade with the action bars, like bar 1: FlareUI doesn't otherwise touch them)
     return ActionBarsOn()
 end
 
@@ -784,7 +801,7 @@ end
 local function HideEditModeMover(key) ForEachFrameOfKey(key, HideMoverOfFrame) end
 local function RestoreEditModeMover(key) ForEachFrameOfKey(key, RestoreMoverOfFrame) end
 -- the engine hide: Edit Mode's HideOverride would re-anchor snapped frames under FlareUI's taint
--- (a bar parked under Core's hidden parent is out of sight already: no engine hide from here, 12-01 audit AB-1)
+-- (a bar parked under Core's hidden parent is out of sight already: no engine hide from here)
 local function HideFrame(frame) if not frame.FlareUI_HomeParent then ns.RawHide(frame) end end
 
 -- in Edit Mode Blizzard re-shows some hidden bars itself (the stance bar)
@@ -975,8 +992,8 @@ local function EvaluateShowRule(show)
     if set.city and Visibility.InCapital() then return true end
     -- Not in a Capital City: the reverse, for a frame that should fade in capitals
     if set.notcity and not Visibility.InCapital() then return true end
-    -- In an Instance: dungeons and raids; In a Battleground ("pvp"): battlegrounds and arenas (one
-    -- condition for both until 7.2: saved In an Instance got In a Battleground too, MigratePvpSplit)
+    -- In an Instance: dungeons and raids; In a Battleground ("pvp"): battlegrounds and arenas (an older
+    -- saved In an Instance gets In a Battleground too: MigratePvpSplit)
     if set.instance or set.pvp then
         local inside, kind = IsInInstance()
         local pvp = kind == "pvp" or kind == "arena"
@@ -1552,10 +1569,23 @@ end
 -- added once each, as its module and frame exist (Blizzard's systems at once, FlareUI's frames on
 -- entering Edit Mode)
 local frameAdded = {}
+-- Where a bar's or gryphon's rows go with FlareUI's own bars (ActionBarsOwn.lua): its own frame; false while they
+-- are still to be built (the rows wait: Build calls this again); nil for Blizzard's own dialog
+local OWN_KEYS = { bar1 = true, bar2 = true, bar3 = true, bar4 = true, bar5 = true, bar6 = true, bar7 = true, bar8 = true,
+                   capLeft = true, capRight = true, stance = true, pet = true, possess = true, totem = true }
+local function OwnTarget(key)
+    local own = ns.OwnBars
+    if not (OWN_KEYS[key] and own) then return nil end
+    if own.Active and own.Active() then return OwnFrame(key) or false end
+    if own.tried then return nil end
+    return own.Wanted and own.Wanted() and false or nil
+end
+
 local function AddEditModeSettings()
     for _, e in ipairs(Enum.EditModeSystem and ELEMENTS or {}) do
         local system = e.system and not frameAdded[e.key] and ElementOn(e) and Enum.EditModeSystem[e.system]
-        if system then
+        local ownTarget = system and OwnTarget(e.key)
+        if system and ownTarget ~= false then
             local indices = Enum[e.indices or "EditModeActionBarSystemIndices"]
             local index = e.index and indices and indices[e.index]
             if not e.index or index then
@@ -1614,7 +1644,13 @@ local function AddEditModeSettings()
                 if e.key == "bags" and ns.ActionBars and ns.ActionBars.BagBarSizeSetting then
                     table_insert(rows, 1, ns.ActionBars.BagBarSizeSetting())
                 end
-                LEM:AddSystemSettings(system, rows, index)
+                local ownSettings = ownTarget and LEM.GetFrameSettings and LEM:GetFrameSettings(ownTarget)
+                if ownSettings then
+                    -- FlareUI's own bar or gryphon: after its own rows (Blizzard's names)
+                    for _, row in ipairs(rows) do ownSettings[#ownSettings + 1] = row end
+                else
+                    LEM:AddSystemSettings(system, rows, index)
+                end
             end
         end
     end
@@ -1655,10 +1691,16 @@ local HIDE_KEYS = {
 
 -- Whether FlareUI may hide what this setting is for: Blizzard's bars go with Action Bars; the raid manager is a
 -- Quality of Life switch and needs no module. (The gryphons are hidden with Blizzard's own Edit Mode
--- option since 7.1.8: FlareUI no longer hides, sizes or layers them.)
+-- option: FlareUI doesn't hide, size or layer them.)
 function Visibility.HidesOn(settingKey)
     if settingKey == "hideRaidManager" then return true end
     return ActionBarsOn() and Visibility:ShouldLoad()
+end
+
+-- a Hide Bars switch that is on and in force (FlareUI's own small bars read it: ActionBarsSmall.lua)
+function Visibility.BarHidden(settingKey)
+    local db = GetDb()
+    return (db and settingKey and db[settingKey] and Visibility.HidesOn(settingKey)) and true or false
 end
 
 --------------------------------------------------
@@ -1858,7 +1900,10 @@ function Visibility:Refresh()
     for _, pair in ipairs(not inCombat and HIDE_KEYS or {}) do
         local key, settingKey = pair[1], pair[2]
         local hidden = db[settingKey] and Visibility.HidesOn(settingKey)
-        if hidden then
+        if OwnFrame(key) then
+            -- FlareUI's own stance, pet and possess bars hide by their state driver (ActionBarsSmall.lua: BarHidden)
+            if ns.OwnBars.UpdateVisibilityAll then ns.OwnBars.UpdateVisibilityAll() end
+        elseif hidden then
             ApplySecureHide(key, true)
             if inEditMode then
                 ForEachFrameOfKey(key, KeepHiddenInEditMode, settingKey)
@@ -2088,8 +2133,7 @@ function Visibility:Init()
         _G.MultiCastFlyoutFrame:HookScript("OnHide", MarkAllDirty)
     end
     -- Conditions no event reports (a target dying, a settings page opening): one check every
-    -- Fader.SAFETY seconds while nothing else wakes the fader. Before, every faded element kept a
-    -- per-frame OnUpdate and 20 checks a second for the whole session.
+    -- Fader.SAFETY seconds while nothing else wakes the fader.
     C_Timer.NewTicker(Fader.SAFETY, Fader.SafetyTick)
     -- bars show while the spellbook is open (Blizzard_PlayerSpells loads on demand)
     EventUtil.ContinueOnAddOnLoaded("Blizzard_PlayerSpells", function()

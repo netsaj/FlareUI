@@ -103,6 +103,8 @@ S:Row{ key = "dm.autoReset", kind = "dropdown", section = "dm.tweaks", toggles =
 S:Row{ key = "dm.combatTimer", path = "damagemeter.combatTimer", apply = Refresh, section = "dm.tweaks", half = true }
 S:Row{ key = "dm.matchChat", path = "damagemeter.matchChatSize", apply = Refresh, section = "dm.tweaks", half = true,
     disabled = function() return ChatOff() or InChat() end }   -- (greyed with Chat off: turning Chat on makes it work)
+S:Row{ key = "dm.pinOwnBar", path = "damagemeter.pinOwnBar", section = "dm.tweaks", half = true,
+    apply = function() if ns.DamageMeter and ns.DamageMeter.Repin then ns.DamageMeter.Repin() end end }
 
 -- Meter Tab in the Chat: one dropdown of toggles over the old switch (chatTab) and Open the
 -- Meter Tab (chatTabOpen). Disable (the default) or Open When Clicked stand alone; In Combat, In a Group and
@@ -174,7 +176,7 @@ S:Row{ key = "dm.pullWarning", kind = "dropdown", tab = "threat", section = "dm.
         for _, p in ipairs(PULL) do S:SetPath("damagemeter." .. p[2], on[p[1]] and true or false) end
     end,
     resetValue = function() return PullValue(function(p) return S:DefaultPath(p) end) end }
--- Pull Warning Sound: which sound plays (12-06); greyed until Pull Warning has Sound ticked
+-- Pull Warning Sound: which sound plays; greyed until Pull Warning has Sound ticked
 S:Row{ key = "dm.pullSound", kind = "choice", path = "damagemeter.threatPullSoundKit", tab = "threat", section = "dm.threatBars",
     choices = { "raidwarning", "bosswhisper", "readycheck", "alarm" }, needs = "dm.pullWarning",
     disabled = function() return not S:GetPath("damagemeter.threatPullSound") end,

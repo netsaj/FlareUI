@@ -186,7 +186,7 @@ end
 -- Name or Last Name (full: false, true or "lastname"; the surname alone, or the name of a unit without
 -- one); "focus" and "targetof" (the party target tiles) always show the first name only.
 -- A secret name or surname leaves the first name alone.
--- TOTAL RP 3 (Darbii 11-29, Apache-2.0, its public AddOn_TotalRP3.Player API): with TRP3 loaded, a
+-- TOTAL RP 3 (Apache-2.0, its public AddOn_TotalRP3.Player API): with TRP3 loaded, a
 -- player's roleplay name on every FlareUI frame, the name pick choosing its first, full or last name. No
 -- profile, an empty name or a hidden unit: the game's name. TRP3's own Nameplates setting for custom names
 -- set to the original name turns it off here too. ns.RP.OnChange(fn): runs when TRP3 has new data, so the
@@ -557,7 +557,7 @@ local defaults = {
             -- General
             hideCombatLog = false,
             saveHistory = true,
-            whisperSound = "whisper",   -- Whisper Sound: off | raidwarning | alarm | whisper
+            whisperSound = "whisper",   -- Whisper Sound: off | whisper (Blizzard's own) | ping | toast | invite | alarm | raidwarning
 
             copyButton = true,          -- the copy icon in each window's top right corner
             increaseLineHeight = false, -- a little more space between chat lines
@@ -631,6 +631,10 @@ local defaults = {
             keepStealthPage = false,    -- Keep Page 1 in Stealth: bar 1 holds page 1 (druids: Cat Form's) in Stealth / Prowl
             noStancePaging = false,     -- No Auto-Paging for Stances: warriors' bar 1 stays on its page
             keepFormPage = false,       -- Keep Page 1 On Shapeshift: druids' bar 1 stays on page 1 in Cat and Bear Form
+            showSpellRank = false,      -- Show Spell Rank: a lower rank's number in the button's corner
+            flashReady = false,         -- Flash When Ready: a button flashes once when a real cooldown ends
+            rightClickSelfCast = false, -- Right-Click Self-Cast: right-click casts on yourself (FlareUI's own bars)
+            castAnimations = true,      -- Show Casting Animations: the cast and channel animations (FlareUI's own bars)
 
             -- Status colouring (one row sets both)
             colors = {
@@ -645,6 +649,8 @@ local defaults = {
             hotkeyFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             countFont = { face = "Arial Narrow", size = 14, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             macroFont = { face = "Arial Narrow", size = 10, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
+            -- Cooldown Numbers: the game's countdown on cooldowns (size 0: Automatic, the game's size)
+            cooldownFont = { face = "__global", size = 0, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
             -- the XP bar's numbers (starts as a copy of the Keybinds font, XPBar.lua)
             xpFont = { face = "Arial Narrow", size = 12, flags = "OUTLINE", enableShadow = true, shadowX = 1, shadowY = -1 },
         },
@@ -674,6 +680,7 @@ local defaults = {
             -- the title row: Damage Meter / Threat, the session and its timer (in the header's gold)
             headerFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },
             combatTimer = true,         -- Blizzard's "[mm:ss]" session timer in the title row
+            pinOwnBar = true,           -- Pin Your Bar: Blizzard pins your own row to the list's edge while you're past the rows that fit
             visibility = "always",      -- always | combat | group | instance | hidden (overrules Blizzard's Edit Mode one)
             showOnMouseover = false,    -- while the visibility hides the meter, it shows under the mouse
             matchChatSize = false,      -- the meter takes the chat frame's size (Edit Mode's is overridden)
@@ -797,7 +804,7 @@ local defaults = {
                     width = 240, height = 70, powerHeight = 12, spacing = 14, healthText = "percent", powerText = "value",
                     showLevel = true, portrait = "none",
                     texture = "FlareUI Dark", border = "FlareUI Thick",
-                    absorbTexture = "FlareUI Striped",
+                    absorbTexture = "FlareUI Shield",
                     debuffs = "INSIDE_TOPRIGHT", buffs = "INSIDE_TOPLEFT", dispels = "PORTRAIT",
                     auraSize = 16, dispelHighlight = "mine",
                     castbar = false, castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
@@ -809,7 +816,7 @@ local defaults = {
                 raid = {
                     width = 200, height = 70, powerHeight = 6, spacing = 12, healthText = "none",
                     texture = "FlareUI Dark", border = "FlareUI Thin",
-                    absorbTexture = "FlareUI Striped",
+                    absorbTexture = "FlareUI Shield",
                     debuffs = "INSIDE_BOTTOMRIGHT", buffs = "INSIDE_BOTTOMLEFT", dispels = "PORTRAIT",
                     auraSize = 16, dispelHighlight = "mine",
                     castbar = false, castHeight = 10, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = false, castTimer = false,
@@ -827,11 +834,12 @@ local defaults = {
                 layouts = {}, tankLayouts = {},
                 sort = "GROUP",            -- GROUP | ROLE | CLASS
                 orientation = "ROWS",      -- ROWS (each group a row, stacked) | COLUMNS
+                groupsPerLine = 8,         -- Groups per Line (per raid size): a new line of groups after this many
                 -- (new players' spacing; Bar Effects stay off; old accounts keep theirs: Import.lua)
-                spacing = 18, groupSpacing = 18, groupNumbers = false, absorbTexture = "FlareUI Striped",
+                spacing = 10, groupSpacing = 10, groupNumbers = false, absorbTexture = "FlareUI Shield",
                 width = 90, height = 60,
                 -- the main tank frames: their own size, and these of their own (the rest is the raid's)
-                mainTanks = { enabled = true, w = 182, h = 60, spacing = 18,
+                mainTanks = { enabled = false, w = 182, h = 60, spacing = 10,
                               buffs = "INSIDE_LEFT", debuffs = "INSIDE_RIGHT", auraSize = 14,
                               hideBuffs = "OFF", hideDebuffs = "OFF", onlyMyBuffs = true, dispellableOnly = false },
                 powerHeight = 0, healthText = "none", texture = "FlareUI Dark", border = "FlareUI Thin",
@@ -846,7 +854,7 @@ local defaults = {
                 layouts = {},
                 width = 240, height = 70, powerHeight = 12, grow = "DOWN", spacing = 14,
                 healthText = "percent", powerText = "value", showLevel = true, portrait = false, raidIcon = true,
-                mirror = true, onlyMyDebuffs = true, absorbTexture = "FlareUI Striped",
+                mirror = true, onlyMyDebuffs = true, absorbTexture = "FlareUI Shield",
                 texture = "FlareUI Dark", border = "FlareUI Thick",
                 debuffs = "INSIDE_TOPRIGHT", buffs = "INSIDE_TOPLEFT", auraSize = 16, hideBuffs = "OFF", hideDebuffs = "OFF",
                 castbar = true, castHeight = 14, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
@@ -858,16 +866,16 @@ local defaults = {
                 enabled = false, layouts = {},
                 width = 180, height = 50, powerHeight = 8, grow = "DOWN", spacing = 10,
                 healthText = "percent", powerText = "value", showLevel = true,
-                mirror = true, absorbTexture = "FlareUI Striped", texture = "FlareUI Dark", border = "FlareUI Thin",
+                mirror = true, absorbTexture = "FlareUI Shield", texture = "FlareUI Dark", border = "FlareUI Thin",
                 castbar = true, castHeight = 12, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin",
                 castIcon = true, castTimer = true,
             },
             -- standalone player cast bar (replaces PlayerCastingBarFrame)
-            playerCastbar = { enabled = true, width = 275, height = 25, texture = "FlareUI Dark", borderTexture = "FlareUI Thin", icon = true, timer = true, pushback = false, craftBatch = false },
+            playerCastbar = { enabled = true, width = 275, height = 25, texture = "FlareUI Dark", borderTexture = "FlareUI Thin", icon = true, timer = true, pushback = false, channelTicks = false, craftBatch = false },
             units = {
                 player       = { enabled = true, width = 240, height = 60, powerHeight = 15, healthText = "percent", powerText = "value", showLevel = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  -- Cast Bar (off): a cast bar on the player frame, apart from the FlareUI Player Cast Bar
                                  castbar = false, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  pushback = false, craftBatch = false,
@@ -876,7 +884,7 @@ local defaults = {
                                  combatGlow = true },   -- Combat Glow (Look)
                 target       = { enabled = true, width = 240, height = 60, powerHeight = 15, healthText = "percent", powerText = "value", showLevel = true, mirror = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = true, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "TOPLEFT", debuffs = "TOPRIGHT", auraSize = 24, onlyMyDebuffs = true,
                                  threatGlow = true },   -- Threat Glow (Look)
@@ -884,7 +892,7 @@ local defaults = {
                                  texture = "FlareUI Dark", border = "FlareUI Thin" },
                 focus        = { enabled = true, width = 160, height = 35, powerHeight = 0, healthText = "percent", powerText = "value", showLevel = true, mirror = true,
                                  texture = "FlareUI Dark", border = "FlareUI Thick",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = true, castbarPosition = "BOTTOM", castHeight = 16, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "TOPLEFT", debuffs = "TOPRIGHT", auraSize = 18, onlyMyDebuffs = true,
                                  threatGlow = true },   -- Threat Glow (Look)
@@ -892,7 +900,7 @@ local defaults = {
                                  texture = "FlareUI Dark", border = "FlareUI Thin" },
                 pet          = { enabled = true, width = 120, height = 30, powerHeight = 8, healthText = "none", powerText = "value", showLevel = false,
                                  texture = "FlareUI Dark", border = "FlareUI Thin",
-                                 absorbTexture = "FlareUI Striped",
+                                 absorbTexture = "FlareUI Shield",
                                  castbar = false, castbarPosition = "BOTTOM", castHeight = 12, castTexture = "FlareUI Dark", castBorderTexture = "FlareUI Thin", castIcon = true, castTimer = true,
                                  buffs = "OFF", debuffs = "OFF", auraSize = 12, hideBuffs = "OFF", hideDebuffs = "OFF",
                                  threatGlow = true },   -- Threat Glow (Look; the styled pet only)
@@ -958,7 +966,7 @@ local defaults = {
                          food = true, flask = true, elixirOn = true, elixirSource = "ticked", elixirMode = "each",   -- Food, Flask, Elixirs to Watch / to Keep Up
                          consumablesInBags = false,   -- Only Items in Your Bags: food and flask only while you carry one
                          weaponOil = false,   -- Weapon Oil / Stone
-                         elixirs = "none", weaponScope = "always", petScope = "always", readyCheck = false,
+                         elixirs = "none", weaponScope = "always", petScope = "always", inCombat = "none", readyCheck = false,
                          tooltip = "always",   -- Tooltips: never | always | combat (Hide in Combat); Shift shows a hidden one
                          classScope = "always", timeLeft = true,   -- Where > Class Buffs; Edit Mode > Alerts > Time Left
                          supplies = false, durability = false,   -- Low Supplies, Low Durability
@@ -1090,7 +1098,7 @@ local defaults = {
             keepFocus = false,          -- Keep Quest Focus: a newly accepted quest gives the focus back
             showTags = true,
             showRecipes = true,
-            frameStyle = "custom",      -- Frame Style: blizzard | flareui | custom (Modern; the default, older setups keep FlareUI: Core.lua audit1120) (ObjectiveTracker.lua Build.FrameStyle)
+            frameStyle = "custom",      -- Frame Style: blizzard | flareui | custom (Modern; the default, older setups keep FlareUI) (ObjectiveTracker.lua Build.FrameStyle)
             hideScrollBar = true,       -- Hide Scroll Bar (FlareUI and Custom styles): no thumb; the mouse wheel still scrolls
             questIcons = false,         -- Quest Buttons > Quest Icon: Blizzard's round quest button before each title; click focuses
             focusButtons = false,       -- Quest Buttons > Focus Button: a dot before each title; click focuses
@@ -1126,11 +1134,13 @@ local defaults = {
             nameOnlySize = 100,         -- Name Only Size (per type): the name on a Name Only plate, in % of the Name Only font
             comboPoints = false,        -- combo point gems under your target's plate (each type can switch it off)
             questMarks = true,          -- quest mark on enemies an active quest needs (each type can switch it off)
+            questStyle = "mark",        -- per type: the quest mark, or "objective" (a sword to kill, a bag to loot)
             enemyInCombat = false,      -- Show Enemy Plates > In Combat (NameplateExtras.lua)
             friendlyInCombat = false,   -- Show Friendly Plates > In Combat
+            friendlyCityHide = false,   -- Hide Friendly Players in Cities: the players switch held off while you rest
             combatPlates = "friendlyPlayer", -- Show Whole Plate > When You Fight (Name Only Mode): types that leave Name Only in your fights
             fightingPlates = "friendlyPlayer", -- Show Whole Plate > When It Fights: types that leave Name Only while the unit itself fights
-            outsidePlates = "none",     -- Show Whole Plate > Outside Cities: types that leave Name Only while you are not resting (12-06, off)
+            outsidePlates = "none",     -- Show Whole Plate > Outside Cities: types that leave Name Only while you are not resting
             threatPercent = false,      -- Threat Percentage (false | "groups" | "instances" | true): your threat % in the bar's middle, coloured as the unit frames' Threat Text
             threatSide = "right",       -- Threat Text's side (left | right): outside the level box or disc on its side
             peacefulNames = true,       -- Name Only While Unattackable: enemy NPCs you can't attack show only their name
@@ -1171,6 +1181,7 @@ local defaults = {
             hideDebuffs = "OFF",        -- Hide Debuffs: the same choices for debuffs
             buffSize = 16, buffMax = 3,
             cc = true, ccSize = 28,     -- Crowd Control: one big icon right of the bar
+            ccSwap = false,             -- Swap Sides: crowd control left of the plate, defensives right
             -- Auras (per type, the unit frames' four): Aura Icon Shape square | round, Aura Swipe none |
             -- icon | border | both, Aura Timer none | below | bottom | middle, Timer Colour
             auraStyle = "square", auraSwipe = "both", auraTimer = "none", auraTimerColor = true,
@@ -1210,7 +1221,7 @@ local defaults = {
             lootFeedAlign = "center",   -- Alignment: left | center (the default) | right (icon on the right, text before it)
             lootFeedSkills = true,      -- skill-ups too ("Mining 76")
             lootFeedOwned = true,       -- how many you own, on each item icon
-            lootFeedTime = 3,           -- Line Time: seconds a line takes to rise through the feed (3 = the old speed)
+            lootFeedTime = 3,           -- Line Time: seconds a line takes to rise through the feed
             lootFeedFont = { face = "__global", size = 14, flags = "OUTLINE", enableShadow = false, shadowX = 1, shadowY = -1 },
             zoneTextFont = { face = "" },  -- Zone Text font (ZoneText.lua): "" keeps Blizzard's; face only
             -- Bags & Looting (its own module, Settings/Pages/BagsLooting.lua): its switch
@@ -1256,6 +1267,7 @@ local defaults = {
             petFood = true,            -- Pet Food in Bags: a paw on food the hunter pet eats
             skipLootConfirm = false,    -- Skip Loot Confirmations: bind-on-loot and roll dialogs
             lootRolls = true,          -- Loot Roll Window: FlareUI's loot roll window in place of Blizzard's roll frames (LootRolls.lua); on and off need a reload
+            lootRollGrowth = "down",   -- Loot Roll Window growth: "down" (the top edge at the Edit Mode spot) or "up" (the bottom edge)
             lootRollFont = { face = "__global", size = 12, flags = "NONE", enableShadow = true, shadowX = 1, shadowY = -1 },   -- Fonts > Loot Rolls: the item names; the small lines two smaller
             lootWindow = true,         -- Loot Window (PR #146): FlareUI's loot window in place of Blizzard's (LootWindow.lua); on and off need a reload
             lootWindowFreeSlots = false, -- Show Free Bag Slots at the loot window's foot
@@ -1300,7 +1312,7 @@ LibStub("FlareEditMode").GetDialogStore = function() return ns.db and ns.db.glob
 
 -- the same error again in a session raises the count on its line, so one broken part can't push
 -- every other entry out (ns.errorSeen: place and text -> its line)
-ns.ERRORS_KEPT = 50   -- (every FlareUI Lua error comes here since 12-01: LoadCheck.lua)
+ns.ERRORS_KEPT = 50   -- (every FlareUI Lua error comes here: LoadCheck.lua)
 ns.errorSeen = {}
 function ns.LogError(where, err)
     local global = ns.db and ns.db.global
@@ -1417,7 +1429,8 @@ function ns.BlockedLog.Insecure()
     pcall(function()
         for _, name in ipairs({ "ContainerFrameCombinedBags", "ContainerFrame1" }) do
             local frame = _G[name]
-            if frame and frame.EnumerateValidItems then
+            -- (only a sized window: EnumerateValidItems writes size on one Blizzard hasn't, from here)
+            if frame and frame.EnumerateValidItems and (name == "ContainerFrameCombinedBags" or rawget(frame, "size") ~= nil) then
                 for _, button in frame:EnumerateValidItems() do
                     if not issecurevariable(button, "bagID") then
                         Look(name .. " bagID", button, "bagID")
@@ -1431,11 +1444,13 @@ function ns.BlockedLog.Insecure()
 end
 function ns.BlockedLog.OnEvent(_, event, addon, func)
     -- FlareUI's own, or one the game blamed on another addon (or on no name) with FlareUI's code on the stack
-    -- (12-01: a chat tab's right click showed "Interface action failed because of an AddOn" with nothing logged)
     local blamed = canaccessvalue(addon) and addon or nil
     local stack = debugstack and debugstack(2, 10, 6) or ""
     stack = canaccessvalue(stack) and tostring(stack) or ""
-    if blamed ~= "FlareUI" and not stack:find("AddOns[/\\]FlareUI[/\\]") then return end
+    -- a refused item use from the bags, whoever is blamed: its stack never holds the click, and
+    -- the insecure list below names the addon that wrote what the click read
+    local itemUse = canaccessvalue(func) and tostring(func):find("UseContainerItem", 1, true)
+    if blamed ~= "FlareUI" and not itemUse and not stack:find("AddOns[/\\]FlareUI[/\\]") then return end
     local log, list = ns.BlockedLog, nil
     func = canaccessvalue(func) and tostring(func) or "?"
     if blamed ~= "FlareUI" then func = func .. " (blamed on " .. tostring(blamed or "?") .. ")" end
@@ -1490,6 +1505,28 @@ function ns.BagModuleOn()
         tweaks.bagModuleSeeded = true
     end
     return tweaks.bagModule == true
+end
+
+-- ABSORB TEXTURE: FlareUI Shield (bold stripes) became the default; FlareUI Striped stays a texture of its own.
+-- Frame styles wrote their Absorb Texture into saved settings, so a saved Striped there becomes Shield once, in
+-- every profile and the account-wide store. Only Absorb Texture options: Striped picked for any other bar stays.
+function ns.MigrateShieldAbsorb(db)
+    if type(db) ~= "table" or type(db.global) ~= "table" or db.global.shieldAbsorb then return end
+    local seen = {}
+    local function Walk(t, depth)
+        if depth > 12 or seen[t] then return end
+        seen[t] = true
+        for k, v in pairs(t) do
+            if k == "absorbTexture" and v == "FlareUI Striped" then t[k] = "FlareUI Shield"
+            elseif type(v) == "table" then Walk(v, depth + 1) end
+        end
+    end
+    local sv = db.sv
+    if type(sv) == "table" then
+        if type(sv.profiles) == "table" then pcall(Walk, sv.profiles, 0) end
+        if type(sv.global) == "table" then pcall(Walk, sv.global, 0) end
+    end
+    db.global.shieldAbsorb = true
 end
 
 -- CAST BAR EDGE GLOW (Kelvan's idea): Blizzard's bright edge at the cast's front, on
@@ -1641,6 +1678,16 @@ end
 
 -- GameTooltip for FlareUI's own buttons. Another owner's tooltip is hidden first: Blizzard clears its
 -- health, money and progress bars only in OnHide.
+-- an item tooltip opens away from the screen edge, as Blizzard's bag buttons do
+-- (ContainerFrameItemButton_CalculateItemTooltipAnchors): on the right half it opens left, so the
+-- comparison tooltip beside it has room instead of being squeezed over it at the edge
+function ns.ItemTipAnchor(owner)
+    local right = owner and owner.GetRight and owner:GetRight()
+    if not right then return "ANCHOR_RIGHT" end
+    local screen = GetScreenWidth() * UIParent:GetEffectiveScale()
+    return right * owner:GetEffectiveScale() > screen / 2 and "ANCHOR_LEFT" or "ANCHOR_RIGHT"
+end
+
 function ns.OwnGameTooltip(owner, anchor)
     if GameTooltip:IsShown() and not GameTooltip:IsOwned(owner) then GameTooltip:Hide() end
     GameTooltip:SetOwner(owner, anchor)
@@ -2029,7 +2076,7 @@ function ns.ScaleGameFonts(k)
         local font = type(name) == "string" and _G[name] or name
         -- FlareUI's own (the settings window's) keep their sizes
         local ours = type(name) == "string" and name:find("^FlareUI")
-        -- (Pat 12-02) Blizzard's combat text fonts are drawn at a set height (SetTextHeight), never their own size:
+        -- Blizzard's combat text fonts are drawn at a set height (SetTextHeight), never their own size:
         -- scaled, the letters spread apart ("E n t e r i n g  C o m b a t"), so they keep theirs
         local sized = type(name) == "string" and (name:find("^SystemFont_World") or name:find("CombatText"))
         if not ours and not sized and type(font) == "table" and font.GetFont and font.SetFont then
@@ -2378,8 +2425,7 @@ do
         -- Only My Buffs: on unless set false = Blizzard's raid rules (ProcessAura, Buff type) + PLAYER, as its
         -- own raid frames: no self-only buffs (Find Herbs), and long buffs (Mark of the Wild) only out of a fight,
         -- so the tiles are rebuilt at each fight's start and end. Off shows everyone's, which needs the plain policy.
-        -- (7.2 had PLAYER alone, for totem buffs (audit GF-1); players missed Blizzard's rules: DanielOKT 12-02.
-        -- Totem buffs follow Blizzard's rules again.)
+        -- Totem buffs follow Blizzard's rules too.
         local onlyMine = st.onlyMyBuffs ~= false
         lanes[#lanes + 1] = { key = "buffs", kind = "buffs", place = st.buffs, isDebuff = false,
                               policy = onlyMine and "process" or "none",
@@ -2584,16 +2630,15 @@ do
         EachContainer(f, RebuildShown)
     end
 
-    -- LEFTOVER ICONS (BorlandC, wolfsoul: copies of Leader of the Pack with two feral druids in a group).
+    -- LEFTOVER ICONS (copies of Leader of the Pack with two feral druids in a group).
     -- A container only applies each UNIT_AURA's added / updated / removed lists; if one removal fails to
     -- match (the game swapping the same buff between two casters), the old icon stays shown for good,
     -- with no tooltip, until a /reload. Blizzard's own buff frame reads every aura again on each change,
     -- so it mends itself. FlareUI's containers (AP.Watch) read theirs again a moment after that swap: a
     -- spell that goes and comes straight back under a new aura, out of a fight. Several in a row: one re-read.
-    -- (11-29, Kohtas, capo: a re-read is Blizzard's full rebuild, which hides and re-hands every icon, so the
-    -- icons blinked. 7.1.7 re-read after every removal, and in a fight, where the change can't be read, after
-    -- every aura change. Now never in a fight; once after it, only in a group, where two casters of one buff
-    -- can be, and only for containers that don't rebuild by themselves then (ProcessAura).)
+    -- (A re-read is Blizzard's full rebuild, which hides and re-hands every icon, so the icons blink. So never
+    -- in a fight; once after it, only in a group, where two casters of one buff can be, and only for
+    -- containers that don't rebuild by themselves then (ProcessAura).)
     local watched = setmetatable({}, { __mode = "k" })
     local due, allDue = {}, false
     AP.REREAD = 0.3
@@ -2619,7 +2664,7 @@ do
         if unit then due[unit] = true else allDue = true end
         if first then C_Timer.After(AP.REREAD, Flush) end
     end
-    local function Readable(v) return v ~= nil and canaccessvalue(v) end
+    local function Readable(v) return canaccessvalue(v) and v ~= nil end
     local function Watching(unit)
         if unit:find("^nameplate") then return false end   -- (no watched container shows a nameplate unit)
         for container in pairs(watched) do
@@ -2967,11 +3012,11 @@ do
         "Pet Border", "Target Border",
         -- the merged toggle dropdowns (ns.MergeEditToggles): Show first in Cast Bar, Text in Text, then
         -- Bar Effects and Icons last of Look's dropdowns
-        "Show", "Bar Effects", "Icons", "Pet Happiness",
+        "Show", "Kick Ready", "Bar Effects", "Icons", "Pet Happiness",
         -- sliders
         "Scale", "Map Size", "Size", "Width", "Height", "Portrait Scale", "Max Height", "Power Height",
         "Pet Frame Width", "Pet Frame Height", "Target Frame Width", "Target Frame Height",
-        "Icon Size", "Icons per Row", "Totems per Row", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
+        "# of Rows", "# of Icons", "Icon Size", "Icon Padding", "Icon Scale", "Icons per Row", "Totems per Row", "Groups per Line", "Max Icons", "Max Bars", "Frame Gap", "Group Gap", "Spacing", "Quest Spacing",
         "Background", "@Cast Bar Background", "@Cast Bar Height", "Level Disc Scale",
         -- each aura kind's size, then how many
         "Buff Size", "Max Buffs", "Debuff Size", "Max Debuffs",
@@ -2985,7 +3030,7 @@ do
         "Sort by Role", "Show Player", "Show When Solo", "Show Player Frame in a Party", "Group Numbers", "Main Tank Frames", "Show Player Frame in a Raid", "Show Target Markers",
         "Combo Points@switch", "Flip Portrait", "Mirror Bars", "Portrait@switch", "Only Mana Power Bars",
         "Five-Second Rule", "GCD Spark", "Mana on Shapeshift", "Stand-Still Zone", "Queued Attack Colour", "Waiting State",
-        "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Craft Batch",
+        "Show Icon", "Show Spell Timer", "Center Spell Name", "Edge Glow", "Show Latency", "Show Spell Pushback", "Show Channel Ticks", "Show Craft Batch",
         "Class Colours", "Threat Glow", "Combat Glow", "Class Colour Name Box", "Bar Animations", "Bar Edge Glow", "Damage Trail",
         -- the aura filters together, then the sort switches
         "Only My Buffs", "Only My Debuffs", "Only Dispellable Debuffs", "Weapon Enchants",
@@ -3040,7 +3085,7 @@ end
 -- section needs two or more of a group, else its switch stays as it is.
 --   Bar Effects: Bar Animations, Bar Edge Glow, Damage Trail (any section)
 --   Show: the cast bar's Show Icon, Show Spell Timer, Center Spell Name, Edge Glow, Show Latency,
---         Show Spell Pushback (Cast Bar, and the player cast bar's Look and Behaviour)
+--         Show Spell Pushback, Show Channel Ticks (Cast Bar, and the player cast bar's Look and Behaviour)
 --   Text: the timer bars' Show Name, Show Timer, Show Icon (Text)
 --   Icons: every switch in the Icons part a frame hands over with toggleGroup = "Icons"
 do
@@ -3049,7 +3094,7 @@ do
         { name = "Show", sections = { ["Cast Bar"] = true, Look = true, Behaviour = true },
           -- (Centred Spell Name last: it moves the text, the rest add parts)
           members = { { "Show Icon", "Icon" }, { "Show Spell Timer", "Spell Timer" },
-                      { "Edge Glow", "Edge Glow" }, { "Show Latency", "Latency" }, { "Show Spell Pushback", "Spell Pushback" },
+                      { "Edge Glow", "Edge Glow" }, { "Show Latency", "Latency" }, { "Show Spell Pushback", "Spell Pushback" }, { "Show Channel Ticks", "Channel Ticks" },
                       { "Show Craft Batch", "Craft Batch" }, { "Center Spell Name", "Centred Spell Name" } } },
         { name = "Text", sections = { Text = true },
           members = { { "Show Name", "Name" }, { "Show Timer", "Timer" }, { "Show Icon", "Icon" } } },
@@ -3058,7 +3103,7 @@ do
     ns.EDIT_TOGGLE_WORDS = function()
         local L = ns.L
         return L["Bar Effects"], L["Show"], L["Text"], L["Icons"], L["Icon"], L["Spell Timer"], L["Centred Spell Name"],
-            L["Latency"], L["Spell Pushback"], L["Craft Batch"], L["Name"], L["Timer"]
+            L["Latency"], L["Spell Pushback"], L["Channel Ticks"], L["Craft Batch"], L["Name"], L["Timer"]
     end
     local function Hidden(item)
         local h = item.hidden
@@ -3404,16 +3449,25 @@ function ns.FCMActive()
 end
 
 -- A hunter's shots don't reach closer than 8 yards and Wing Clip not further than 5: whether an enemy is
--- within about 10, by items the game can measure with (owned or not). Asked for
--- enemies only: for others the question is blocked in a fight.
-ns.CLOSE_ITEMS = { 17626, 10699, 32321, 34368, 33278, 8149 }
+-- within about 10, by items the game can measure with (owned or not), and out of a fight by the duel
+-- distance (as LibRangeCheck). Asked for enemies only: for others the question is blocked in a fight.
+-- Only Forever's own items: the TBC and Wrath ones never answer. An item's data is asked for once.
+ns.CLOSE_ITEMS = { 17626, 10699, 8149 }
 function ns.HunterClose(unit)
     local _, class = UnitClass("player")
     if class ~= "HUNTER" or not (C_Item and C_Item.IsItemInRange) then return false end
     local can = UnitCanAttack("player", unit)
     if (canaccessvalue and not canaccessvalue(can)) or not can then return false end
+    if not ns.closeItemsAsked and C_Item.RequestLoadItemDataByID then
+        ns.closeItemsAsked = true
+        for _, id in ipairs(ns.CLOSE_ITEMS) do pcall(C_Item.RequestLoadItemDataByID, id) end
+    end
     for _, id in ipairs(ns.CLOSE_ITEMS) do
         local ok, near = pcall(C_Item.IsItemInRange, id, unit)
+        if ok and (not canaccessvalue or canaccessvalue(near)) and near then return true end
+    end
+    if CheckInteractDistance and not InCombatLockdown() then
+        local ok, near = pcall(CheckInteractDistance, unit, 3)
         if ok and (not canaccessvalue or canaccessvalue(near)) and near then return true end
     end
     return false
@@ -3421,7 +3475,7 @@ end
 
 -- ReloadUI is protected on Forever: a /reload hint is scheduled first and never fires if it works
 function ns.Reload()
-    -- (howardapplebaum) the game refuses a reload in a fight: it waits for the fight's end instead
+    -- the game refuses a reload in a fight: it waits for the fight's end instead
     if InCombatLockdown() then
         print("|cffff9900FlareUI:|r " .. L["Your interface reloads when this fight ends."])
         if not ns.reloadAfterFight then
@@ -3464,11 +3518,11 @@ function ns.IsGamepadUI()
         and C_InputInterfaceStyle.GetCurrentStyle() == Enum.InputDeviceInterfaceType.Gamepad
 end
 
--- Menu divider and title lines, left out while the Combat restriction is on (12-01, Malkkav's choice). Blizzard's
+-- Menu divider and title lines, left out while the Combat restriction is on. Blizzard's
 -- menu marks each divider, title and spacer for its controller navigation as it builds them
 -- (MenuTemplates.lua); in a menu opened from addon code that mark is refused in a fight, and the game prints
 -- "Interface action failed because of an AddOn" (SecureHelper.lua) with no event an addon could log. The menu's
--- entries are unaffected; out of a fight the lines show as before.
+-- entries are unaffected; out of a fight the lines show.
 function ns.MenuLinesAllowed()
     local api, types = C_RestrictedActions, Enum and Enum.AddOnRestrictionType
     if not (api and api.IsAddOnRestrictionActive and types and types.Combat) then return not InCombatLockdown() end
@@ -3534,7 +3588,7 @@ do
     -- A group member's range on a frame, from UnitInRange's two answers, as Blizzard's raid frames: faded only
     -- when the client checked the range and found it out (a member it can't check - another zone, your own
     -- tile - stays bright). Both answers are secret in a fight: the alpha is then chosen twice without reading
-    -- either (03-group-frames #7: before, only inRange decided, so unchecked members faded in a fight).
+    -- either.
     function ns.ApplyGroupRange(f, inRange, checked, outAlpha)
         if canaccessvalue(checked) then
             if not checked then f:SetAlpha(1) return end
@@ -3793,8 +3847,8 @@ end
 local function ReHideOnShow(self)
     if not self.FlareUI_Hidden then return end
     if not (EditModeManagerFrame and EditModeManagerFrame:IsShown()) then self.FlareUI_WasShown = true end
-    -- (12-01 audit AB-1) a bar under the hidden parent is already out of sight: no engine hide from addon code,
-    -- which a reference found makes Blizzard's next show in a fight blocked
+    -- a bar under the hidden parent is already out of sight: no engine hide from addon code, which makes
+    -- Blizzard's next show in a fight blocked
     if self.FlareUI_HomeParent then return end
     -- a protected bar shown in a fight was hidden again by its secure OnShow (SecureReHide); a plain
     -- frame can go at once
@@ -3819,9 +3873,9 @@ local BAR_POST = [[ if self:GetAttribute("flareui-hide") then self:Hide() end ]]
 -- Out of combat they move under a hidden parent instead: nothing Blizzard shows in a fight is drawn.
 -- Turning the hiding off puts them back on their own parent (HideFrameSecurely).
 local secureHider
--- (12-01 audit AB-1) A parked bar is left alone: no hooks on Blizzard's SetShownBase / ShowBase, no engine hide
--- after them. Those ran FlareUI's code inside Blizzard's own show (every fight's start and end), the pattern a
--- reference found behind blocked shows in combat. The parent alone keeps it out of sight. The cost: a parked
+-- A parked bar is left alone: no hooks on Blizzard's SetShownBase / ShowBase, no engine hide after them.
+-- Those would run FlareUI's code inside Blizzard's own show (every fight's start and end), a cause of
+-- blocked shows in combat. The parent alone keeps it out of sight. The cost: a parked
 -- bar Blizzard shows keeps its slot in Edit Mode's bottom stack (a gap under a default-placed pet bar), cosmetic.
 local function SecureReHide(frame)
     if not frame:IsProtected() then return end
@@ -3871,7 +3925,7 @@ function ns.HideFrameSecurely(frame, shouldHide)
             frame:SetAttribute("flareui-hide", true)
             SecureReHide(frame)
         end
-        -- (a parked bar is out of sight already: AB-1)
+        -- (a parked bar is out of sight already)
         if not frame.FlareUI_HomeParent then ns.RawHide(frame) end
     elseif frame.FlareUI_Hidden or frame.FlareUI_HomeParent or (secureHider and frame:GetParent() == secureHider) then
         -- only frames hidden here come back, and only if they were shown before. A bar still under the
@@ -3895,7 +3949,7 @@ function ns.HideFrameSecurely(frame, shouldHide)
             local show = frame.ShowBase or frame.Show
             show(frame)
         elseif frame:IsShown() then
-            -- (a parked bar Blizzard showed stays "shown" under the hidden parent since AB-1: put down once here,
+            -- (a parked bar Blizzard showed stays "shown" under the hidden parent: put down once here,
             -- out of a fight, as the player turns the hiding off; never on Blizzard's own shows)
             ns.RawHide(frame)
         end
@@ -3923,7 +3977,7 @@ do
     local BARS = { "StanceBar", "PetActionBar", "PossessActionBar" }
     local pendingSize = {}
 
-    local function Readable(v) return v ~= nil and not (canaccessvalue and not canaccessvalue(v)) end
+    local function Readable(v) return (not canaccessvalue or canaccessvalue(v)) and v ~= nil end
 
     -- true when the bar is fine or was fixed; false when it must be tried again later
     function ns.FixBarSize(bar)
@@ -4252,10 +4306,13 @@ f:SetScript("OnEvent", function(self, event, ...)
         ns.defaults = defaults
         -- (errors from before the settings opened, a file that failed to load: LoadCheck.lua)
         if ns.FlushEarlyErrors then ns.FlushEarlyErrors() end
+        if ns.FlagNameplatesForTRP3 then ns.FlagNameplatesForTRP3() end
         -- a new install: marked, so its next login isn't taken for an old account; and the FlareUI button
         -- in the game menu on (account-wide, Settings > General)
-        db.global.defaultsV2, db.global.defaultsV3 = true, true
+        db.global.defaultsV2, db.global.defaultsV3, db.global.defaultsV4 = true, true, true
         if freshInstall and db.global.escMenuButton == nil then db.global.escMenuButton = true end
+        -- and FlareUI's action bars where Malkkav has his (ActionBarsOwn.lua OB.NEW_LAYOUT), not on Blizzard's
+        if freshInstall and db.global.ownBarsNew == nil then db.global.ownBarsNew = true end
         -- a new install starts on Blizzard's Classic chat style: written by Chat:ShouldLoad
         -- before the chat runs, never live (Chat.ApplyWantedChatStyle)
         if freshInstall and db.global.chatStyleWanted == nil and C_CVar and C_CVar.GetCVar("chatStyle") ~= "classic" then
@@ -4279,6 +4336,7 @@ f:SetScript("OnEvent", function(self, event, ...)
             if type(db.sv) == "table" and type(db.sv.profiles) == "table" then pcall(Walk, db.sv.profiles, 0) end
             db.global.barNames2 = true
         end
+        ns.MigrateShieldAbsorb(db)
 
         -- once for setups made before it; a new install or a full reset
         -- starts with the flag unset and empty profiles, so it gets the new defaults:

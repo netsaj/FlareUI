@@ -124,8 +124,29 @@ set("qt.sort", "progress")
 assert(not row("qt.zoneHeaders"):IsDisabled(), "(11-26) never greyed: its text says it needs a zone sort")
 set("qt.sort", "zone")
 assert(not row("qt.zoneHeaders"):IsDisabled())
-set("ab.hideKeybinds", false)
-assert(setting("actionbars.hideHotkeys") == true and row("ab.hideKeybinds"):Get() == false)
+-- (Malkkav 12-08) Button Text, Button Effects and Spells tick the old switches, saved as they were (keybinds and
+-- macro names saved inverted as the hide values)
+local textWas = row("ab.buttonTextShow"):Get()
+assert(textWas:find("keybind") and textWas == row("ab.buttonTextShow").resetValue(), textWas)
+set("ab.buttonTextShow", "macro,rank")
+assert(setting("actionbars.hideHotkeys") == true and setting("actionbars.hideMacroText") == false and setting("actionbars.showSpellRank") == true)
+assert(row("ab.buttonTextShow"):Get() == "macro,rank")
+set("ab.buttonTextShow", "none")
+assert(setting("actionbars.hideHotkeys") == true and setting("actionbars.hideMacroText") == true and setting("actionbars.showSpellRank") == false)
+set("ab.buttonTextShow", row("ab.buttonTextShow").resetValue())
+assert(row("ab.buttonTextShow"):Get() == textWas and setting("actionbars.hideHotkeys") == false, "back to the defaults")
+for _, key in ipairs({ "procGlow", "activeHighlight", "castAnimations" }) do S:SetPath("actionbars." .. key, true) end
+S:SetPath("actionbars.equippedBorder", false)
+assert(row("ab.buttonEffects"):Get() == "procGlow,activeHighlight,castAnimations", row("ab.buttonEffects"):Get())
+set("ab.buttonEffects", "flashReady")
+assert(setting("actionbars.flashReady") == true and setting("actionbars.procGlow") == false and setting("actionbars.castAnimations") == false)
+set("ab.buttonEffects", "procGlow,equippedBorder")
+assert(setting("actionbars.procGlow") == true and setting("actionbars.equippedBorder") == true and setting("actionbars.flashReady") == false)
+assert(row("ab.spells"):Get() == row("ab.spells").resetValue() and not row("ab.spells"):Get():find("rightClick"), row("ab.spells"):Get())
+set("ab.spells", "rightClickSelfCast")
+assert(setting("actionbars.rightClickSelfCast") == true and setting("actionbars.stopAutoAddSpells") == false and setting("actionbars.autoRanks") == false)
+set("ab.spells", "stopAutoAdd,autoRanks")
+assert(setting("actionbars.stopAutoAddSpells") == true and setting("actionbars.autoRanks") == true and setting("actionbars.rightClickSelfCast") == false)
 
 assert(not row("bl.bagColumns"):IsDisabled() and row("bl.combinedNote"):IsHidden())
 set("bl.bagCombined", false)
@@ -357,6 +378,12 @@ do
     set("ab.keepPage", "stealth,shapeshift")
     assert(setting("actionbars.keepStealthPage") == true and setting("actionbars.noStancePaging") == false
         and setting("actionbars.keepFormPage") == true)
+    -- (12-07) FlareUI's own bars set bar 1's pages in its Edit Mode: the row hides while they're on
+    assert(not row("ab.keepPage"):IsHidden())
+    local own = ns.OwnBars
+    ns.OwnBars = { Active = function() return true end }
+    assert(row("ab.keepPage"):IsHidden())
+    ns.OwnBars = own
     set("ab.fcmBars", "bar2,bar5")
     assert(setting("fcm.bars.bar2.enabled") == true and setting("fcm.bars.bar1.enabled") == false
         and row("ab.fcmBars"):Get() == "bar2,bar5")
@@ -371,6 +398,8 @@ do
     assert((row("dm.pullSound"):Get() or "raidwarning") == "raidwarning" and not row("dm.pullSound"):IsDisabled())
     set("dm.pullSound", "bosswhisper")
     assert(setting("damagemeter.threatPullSoundKit") == "bosswhisper")
+    -- (gerudoku 12-07) Boss Whisper: Classic's boss warning; the modern whisper kit (37666) plays nothing on Forever
+    assert(ns.Settings.ALERT_SOUNDS.bosswhisper == "RAID_BOSS_EMOTE_WARNING")
     set("dm.pullWarning", "flash")
     assert(row("dm.pullSound"):IsDisabled(), "no Sound ticked: greyed")
     set("dm.pullSound", "raidwarning")
@@ -411,16 +440,32 @@ local function PageOrder(module, tab, pattern, sectionKey)
     end
     return table.concat(got, " ")
 end
--- (Malkkav 11-27) Action Bars: Stop Auto-Add Spells before Update Spell Ranks
-do
-    local got = PageOrder("ab", "settings", "^ab%.[sa][tu][ot][po]")
-    assert(got:find("ab.stopAutoAdd| ab.autoRanks|", 1, true), got)
-end
--- (Malkkav 11-27) XP Bar: Bar Style; Bar Texture | Border; Quest XP | XP Text; Separators | XP Bar Colours;
--- (11-29) Show Pet XP | Show Tooltip
+-- (Malkkav 11-27) Action Bars: Stop Auto-Add Spells before Update Spell Ranks (12-08: in the Spells list)
+assert(table.concat(row("ab.spells").choices, " ", 3) == "stopAutoAdd autoRanks rightClickSelfCast")
+-- (Malkkav 12-07) XP Bar, its own tab, one column: Look (Bar Style, XP Bar Colours, the bar), Content, Text
+
 do
     local got = PageOrder("ab", "xp", "^ab%.xp")
-    assert(got == "ab.xpBar ab.xpTexture| ab.xpBorder| ab.xpQuest| ab.xpText| ab.xpBubbles| ab.xpColors| ab.xpPet| ab.xpTooltip|", got)
+    assert(got == "ab.xpBar ab.xpColors ab.xpTexture ab.xpBorder ab.xpBubbles ab.xpQuest ab.xpPet ab.xpText ab.xpTooltip", got)
+    local keys = {}
+    for _, section in ipairs(S.modules.ab:Sections("xp")) do keys[#keys + 1] = section.key end
+    assert(table.concat(keys, " ") == "ab.xpLook ab.xpContent ab.xpInfo", table.concat(keys, " "))
+end
+-- (Malkkav 12-08) Action Bars > Settings: Buttons, Behaviour, Hide Bars. Lists of switches are tick-list dropdowns,
+-- the switches left in pairs
+do
+    local keys = {}
+    for _, section in ipairs(S.modules.ab:Sections("settings")) do keys[#keys + 1] = section.key end
+    assert(table.concat(keys, " ") == "ab.buttonAppearance ab.spellBehavior ab.hideBlizzardElements", table.concat(keys, " "))
+    local got = PageOrder("ab", "settings", "^ab%.", "ab.buttonAppearance")
+    assert(got == "ab.statusPick ab.buttonTextShow ab.buttonEffects ab.buttonScale ab.flareBorders| ab.buttonArt|", got)
+    got = PageOrder("ab", "settings", "^ab%.", "ab.spellBehavior")
+    assert(got == "ab.spells ab.keepPage ab.borderlessMenu| ab.collapsibleBags|", got)
+    got = PageOrder("ab", "settings", "^ab%.", "ab.hideBlizzardElements")
+    assert(got == "ab.hideMicroMenu| ab.hideBagBar| ab.hidePetBar| ab.hideStanceBar| ab.hideTotemBar| ab.hidePossessBar|", got)
+    for _, key in ipairs({ "ab.procGlow", "ab.hideKeybinds", "ab.stopAutoAdd", "ab.rightClickSelfCast", "ab.castAnimations" }) do
+        assert(S.rows[key] == nil, key .. " is in a list now")
+    end
 end
 -- (Malkkav 11-27) Minimap: FPS/Latency on Clock, then Middle-Click Menu
 do

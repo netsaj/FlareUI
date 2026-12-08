@@ -289,6 +289,46 @@ function DamageMeter.SkinBackdrop(skin, db)
     skin:SetBackdrop({ bgFile = bgTexture, edgeFile = borderTexture, tile = false, tileSize = 0, edgeSize = ns.BorderEdgeSize(borderTexture, 16), insets = { left = 3, right = 3, top = 3, bottom = 3 } })
 end
 
+-- Your own row, pinned when you are past the rows that fit (Blizzard ShowLocalPlayerEntry), sits on the list
+-- edge, so a list not a whole number of rows tall had it over two rows. It goes exactly over the last row
+-- in full view (the first, when pinned on top). Blizzard pins it again on every update and scroll.
+function DamageMeter.AlignPinned(window, earlier)
+    local d = GetDb()
+    if not (d and d.enabled) or window:IsForbidden() then return end
+    local entry = window.GetLocalPlayerEntry and window:GetLocalPlayerEntry()
+    -- Pin Your Bar off (Malkkav 12-08): the pinned row goes as Blizzard shows it; your row stays in the list
+    if entry and d.pinOwnBar == false then entry:Hide() return end
+    local sb = GetWindowScrollBox(window)
+    if not (entry and sb and sb.GetFrames) then return end
+    local function N(v) return canaccessvalue(v) and type(v) == "number" and v or nil end
+    local top, bottom = N(sb:GetTop()), N(sb:GetBottom())
+    if not (top and bottom) then return end
+    local pick, best
+    for _, f in ipairs(sb:GetFrames() or {}) do
+        local ft, fb = f:IsShown() and N(f:GetTop()), f:IsShown() and N(f:GetBottom())
+        if ft and fb and ft <= top + 0.5 and fb >= bottom - 0.5 then
+            if earlier and (not best or ft > best) then pick, best = f, ft
+            elseif not earlier and (not best or fb < best) then pick, best = f, fb end
+        end
+    end
+    if not pick then return end
+    entry:ClearAllPoints()
+    entry:SetPoint("TOPLEFT", pick, "TOPLEFT", 0, 0)
+    entry:SetPoint("TOPRIGHT", pick, "TOPRIGHT", 0, 0)
+end
+
+-- Pin Your Bar changed: each window pins (or drops) your row again now, not at its next update
+function DamageMeter.Repin()
+    local meter = _G.DamageMeter
+    if not (meter and type(meter.ForEachSessionWindow) == "function") then return end
+    meter:ForEachSessionWindow(function(window)
+        if window:IsForbidden() then return end
+        local entry = window.GetLocalPlayerEntry and window:GetLocalPlayerEntry()
+        if entry then entry:Hide() end
+        if window.EnsureLocalPlayerPresent then window:EnsureLocalPlayerPresent() end
+    end)
+end
+
 local function UpdateSkinFrame(window, db)
     if not window or window:IsForbidden() then return end
     local skin = CreateOrGetSkinFrame(window)
@@ -315,6 +355,11 @@ local function UpdateSkinFrame(window, db)
             local b = GetWindowBackground(w)
             if b and b.SetAlpha then b:SetAlpha(0) end
         end)
+    end
+
+    if window.ShowLocalPlayerEntry and not window.FlareUI_PinHooked then
+        window.FlareUI_PinHooked = true
+        hooksecurefunc(window, "ShowLocalPlayerEntry", DamageMeter.AlignPinned)
     end
 
     -- (in the chat the chat's frame is the meter's)
@@ -800,7 +845,7 @@ local function ApplyBarFont(entry, db)
     -- a family: other players' names keep their Cyrillic and Chinese / Korean letters. A row reads
     -- "1. Имя": the "1." makes the game pick the Latin member, so a row whose name has Russian letters
     -- takes the font's Cyrillic twin (ns.CyrillicTwin, Core.lua), which has both alphabets.
-    -- (#163 ambonif) only those rows: the twin draws Latin letters a little differently, so
+    -- Only those rows: the twin draws Latin letters a little differently, so
     -- every other row and the values keep the chosen font. Rows are reused for other players, so
     -- the name's own SetText picks again (DamageMeter.RowNameFont).
     if nameFs and nameFs.SetFont then
@@ -820,10 +865,11 @@ local function ApplyBarFont(entry, db)
     DamageMeter.ApplyBarTexture(statusBar, db)
     DamageMeter.ApplyRowBorder(statusBar, db)
     DamageMeter.RowRoom(entry, statusBar, db)
+    DamageMeter.RowIcon(entry, db)
 end
 
 -- A row's name font: the chosen font for a name with no Russian letters, else the Cyrillic twin.
--- (aleksandr) In a group the names can't be read, so those rows take the twin: it has both
+-- In a group the names can't be read, so those rows take the twin: it has both
 -- alphabets, where the chosen font drew a hidden Russian name as boxes.
 function DamageMeter.RowNameFont(fs)
     local font = fs and fs.FlareUI_RowFont
@@ -938,6 +984,15 @@ function DamageMeter.ApplyRowBorder(bar, db)
         border:SetShown(on)
         border.fill:SetShown(on)
     end
+    -- your own row pinned over the last one (Blizzard's LocalPlayerEntry, when you're past the rows that fit):
+    -- a solid backing, as Blizzard's own, or the row under it showed through its numbers
+    local entry = bar:GetParent()
+    local holder = entry and entry.GetParent and entry:GetParent()
+    local pinned = holder and holder.LocalPlayerEntry == entry or false
+    if on and border.fuiPinned ~= pinned then
+        border.fuiPinned = pinned
+        border.fill:SetColorTexture(0, 0, 0, pinned and 1 or look.fill)
+    end
     -- Blizzard's own background and edge: gone with the border, back without it
     for _, key in ipairs({ "Background", "BackgroundEdge" }) do
         local tex = bar[key]
@@ -954,10 +1009,83 @@ end
 function DamageMeter.RowRoom(entry, bar, db)
     if not (db and db.enabled and entry and bar and entry.ShouldShowBarIcons) then return end
     local inset = DamageMeter.ROW_BORDER.inset
-    if not entry:ShouldShowBarIcons() then bar:SetPoint("LEFT", entry, "LEFT", inset, 0) end
+    if not entry:ShouldShowBarIcons() then
+        bar:SetPoint("LEFT", entry, "LEFT", inset, 0)
+    elseif type(entry.Icon) == "table" then
+        -- the icon wears its own border (DamageMeter.RowIcon): the bar's starts clear of it. On the icon's
+        -- frame, not its texture, which may hold a secret spec icon.
+        bar:SetPoint("LEFT", entry.Icon, "RIGHT", inset + 2, 0)
+    end
     local thin = Enum.DamageMeterStyle and Enum.DamageMeterStyle.Thin
     local name = thin and entry.GetStyle and entry:GetStyle() == thin and entry.GetName and entry:GetName()
     if type(name) == "table" then bar:SetPoint("TOP", name, "BOTTOM", 0, -inset) end
+end
+
+-- ROW ICONS: the class, spec or spell icon beside each bar in the square bevel of FlareUI's buffs and
+-- Cooldown Manager bars (Auras.lua AU.StyleIcon's art): the icon a little in, clipped to the bevel's
+-- corners. Its crop stays Blizzard's: a class icon is an atlas, and a crop set over an atlas shows the
+-- wrong part of its sheet. The border sits on the icon's frame and shows only while the icon does
+-- (icons on, a picture set: a creature has none). Off puts Blizzard's icon back.
+DamageMeter.ROW_ICON = { border = "Interface\\AddOns\\FlareUI\\Media\\Auras\\IconBorder",
+                         mask = "Interface\\AddOns\\FlareUI\\Media\\Auras\\IconMask", inset = 6 / 128 * 6 / 7,
+                         size = 24 }   -- (Blizzard's icon frame, DamageMeterEntry.xml)
+function DamageMeter.KeepIconSize(entry, height)
+    if not entry or (entry.IsForbidden and entry:IsForbidden()) then return end
+    entry.fuiBarHeight = height
+    DamageMeter.RowIcon(entry, GetDb())
+end
+function DamageMeter.IconHasArt(tex)
+    local secret = issecretvalue or function() return false end
+    local atlas = tex.GetAtlas and tex:GetAtlas()
+    if secret(atlas) or atlas then return true end
+    local file = tex.GetTexture and tex:GetTexture()
+    return secret(file) or file ~= nil
+end
+function DamageMeter.RowIcon(entry, db)
+    local holder = entry and type(entry.Icon) == "table" and entry.Icon
+    local tex = holder and holder.Icon
+    if not (tex and tex.AddMaskTexture) or (holder.IsForbidden and holder:IsForbidden()) then return end
+    local on = db and db.enabled and true or false
+    local p = holder.fuiIcon
+    if not p then
+        if not on then return end
+        local look = DamageMeter.ROW_ICON
+        p = { frame = CreateFrame("Frame", nil, holder) }
+        p.frame:SetAllPoints(holder)
+        p.frame:SetFrameLevel(holder:GetFrameLevel() + 2)
+        p.border = p.frame:CreateTexture(nil, "OVERLAY", nil, 1)
+        p.border:SetAllPoints(holder)
+        p.border:SetTexture(look.border)
+        local c = ns.BORDER_COLOR
+        p.border:SetVertexColor(c.r, c.g, c.b)
+        p.mask = holder:CreateMaskTexture()
+        p.mask:SetAllPoints(holder)
+        p.mask:SetTexture(look.mask, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+        holder.fuiIcon = p
+    end
+    -- the icon as tall as the row (Malkkav 12-08: it stayed Blizzard's 24 px beside taller bars); the height
+    -- comes from SetBarHeight (the window's setting, a plain number), never read off the row
+    local height = entry.fuiBarHeight
+    local size = (on and type(height) == "number" and height > 0) and height or DamageMeter.ROW_ICON.size
+    if p.size ~= size then
+        p.size, p.on = size, nil
+        holder:SetSize(size, size)
+    end
+    if p.on ~= on then
+        p.on = on
+        tex:ClearAllPoints()
+        if on then
+            local inset = size * DamageMeter.ROW_ICON.inset
+            tex:SetPoint("TOPLEFT", holder, "TOPLEFT", inset, -inset)
+            tex:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -inset, inset)
+            tex:AddMaskTexture(p.mask)
+        else
+            tex:SetAllPoints(holder)
+            tex:RemoveMaskTexture(p.mask)
+        end
+    end
+    local shown = on and ((not entry.ShouldShowBarIcons) or entry:ShouldShowBarIcons()) and DamageMeter.IconHasArt(tex)
+    p.frame:SetShown(shown and true or false)
 end
 
 -- A row whose fill is Blizzard's atlas again gets the chosen texture back (a report: it went after a while;
@@ -967,10 +1095,11 @@ function DamageMeter.KeepBarTexture(entry)
     if bar then
         DamageMeter.ApplyRowBorder(bar, GetDb())
         DamageMeter.RowRoom(entry, bar, GetDb())
+        DamageMeter.RowIcon(entry, GetDb())
     end
     local want = bar and bar.fuiBarTexture
     if want == nil then
-        -- (Shuuberg 12-02) a row never styled yet (new, or kept aside since it was made): the choice now
+        -- a row never styled yet (new, or kept aside since it was made): the choice now
         local db = GetDb()
         if bar and db and db.enabled and (db.barTexture or "") ~= "" then DamageMeter.ApplyBarTexture(bar, db) end
         return
@@ -1000,6 +1129,10 @@ local function HookEntryFonts()
     if mixin and not DamageMeter.FlareUI_EntryHooked and type(mixin.SetTextScale) == "function" then
         DamageMeter.FlareUI_EntryHooked = true
         hooksecurefunc(mixin, "SetTextScale", RestyleEntry)
+        -- each style set-up (SetStyle, SetShowBarIcons) puts Blizzard's bar points back: the breakdown
+        -- window calls it after Init, and its Thin rows lost the bar's room under the name (ipulse 12-08)
+        if type(mixin.UpdateStyle) == "function" then hooksecurefunc(mixin, "UpdateStyle", DamageMeter.KeepBarTexture) end
+        if type(mixin.SetBarHeight) == "function" then hooksecurefunc(mixin, "SetBarHeight", DamageMeter.KeepIconSize) end
         -- (each update of a row)
         for _, name in ipairs({ "DamageMeterSourceEntryMixin", "DamageMeterSpellEntryMixin" }) do
             local own = _G[name]
@@ -1015,14 +1148,17 @@ local function HookEntry(entry)
         entry.FlareUI_FontHooked = true
         hooksecurefunc(entry, "SetTextScale", RestyleEntry)
         if type(entry.Init) == "function" then hooksecurefunc(entry, "Init", DamageMeter.KeepBarTexture) end
+        if type(entry.UpdateStyle) == "function" then hooksecurefunc(entry, "UpdateStyle", DamageMeter.KeepBarTexture) end
+        if type(entry.SetBarHeight) == "function" then hooksecurefunc(entry, "SetBarHeight", DamageMeter.KeepIconSize) end
     end
 end
+DamageMeter.HookEntry = HookEntry   -- (tests)
 
 --------------------------------------------------
 -- 14. SCROLL BOX FONT REFRESH (Refresh only: see HELPERS)
 --------------------------------------------------
--- (Shuuberg 12-01) Blizzard hands its rows out again from a pool and sets a reused row up only once: a row made
--- before the hooks above and put back before a Refresh reached it came out later (a player joining the group)
+-- Blizzard hands its rows out again from a pool and sets a reused row up only once: a row made before the
+-- hooks above and put back before a Refresh reached it would come out later (a player joining the group)
 -- with Blizzard's own bar. Every row is styled as the list hands it out.
 function DamageMeter.WatchRows(scrollBox)
     if scrollBox.fuiRowsWatched or not (ScrollUtil and ScrollUtil.AddAcquiredFrameCallback) then return end
@@ -1136,8 +1272,8 @@ local function AddThreat(unit)
     local s = threatScratch
     if not UnitExists(unit) then return end
     local tanking, _, scaled, _, value = UnitDetailedThreatSituation(unit, s.mob)
-    -- (12-01 audit DM-2) a member whose values the game hides is left out, the rest still listed; "hidden" only
-    -- when every member is (before, the first hidden one blanked the whole list)
+    -- a member whose values the game hides is left out, the rest still listed; "hidden" only when every
+    -- member is
     if not canaccessallvalues(value, scaled, tanking) then s.hidden = s.hidden + 1; return end
     -- no row for a member with no threat on the mob
     if value == nil or value <= 0 then return end
@@ -1317,6 +1453,8 @@ local function FillRow(row, data, top, window, db, index, height, spacing)
         row:SetPoint("TOPLEFT", row:GetParent(), "TOPLEFT", 0, -(index - 1) * (height + spacing))
         row:SetPoint("TOPRIGHT", row:GetParent(), "TOPRIGHT", 0, -(index - 1) * (height + spacing))
         row:SetBarHeight(height)
+        row.fuiBarHeight = height
+        DamageMeter.RowIcon(row, db)
     end
     local scale = window.GetTextScale and window:GetTextScale() or 1
     if row.ftScale ~= scale then
@@ -1337,7 +1475,10 @@ local function FillRow(row, data, top, window, db, index, height, spacing)
     end
 
     local bar = row:GetStatusBar()
-    bar:SetMinMaxValues(0, top > 0 and top or 1)
+    if row.ftTop ~= top then
+        row.ftTop = top
+        bar:SetMinMaxValues(0, top > 0 and top or 1)
+    end
     bar:SetValue(data.value)
     -- Blizzard's colour rule: the class colour when the window asks for it, else the ally colour
     row.classFilename = data.class
@@ -1353,6 +1494,7 @@ local function FillRow(row, data, top, window, db, index, height, spacing)
         else
             icon:SetTexture(nil)
         end
+        DamageMeter.RowIcon(row, db)
     end
     -- the texts only when what they show changed
     if row.ftRank ~= data.rank or row.ftName ~= data.name then
@@ -1406,7 +1548,7 @@ end
 -- be seen. A tank, you closing in on the pull line, and two more.
 local PULL_WARN = 85   -- Pull Warning starts here (100 = you pull the mob)
 -- Pull Warning Sound's choices (Settings/Pages/DamageMeter.lua dm.pullSound; the panel previews them)
-DamageMeter.PULL_SOUNDS = { raidwarning = "RAID_WARNING", bosswhisper = "UI_RAID_BOSS_WHISPER_WARNING",
+DamageMeter.PULL_SOUNDS = { raidwarning = "RAID_WARNING", bosswhisper = "RAID_BOSS_EMOTE_WARNING",
     readycheck = "READY_CHECK", alarm = "ALARM_CLOCK_WARNING_3" }
 
 local function SampleThreat()
@@ -1497,7 +1639,7 @@ local function UpdateThreatView(window, view)
     local fighting = UnitAffectingCombat("player")
     local warning = near and canaccessvalue(fighting) and fighting or false
     if warning and not DamageMeter.pullWarned and db.threatPullSound then
-        -- Pull Warning Sound (threatPullSoundKit; Raid Warning as before)
+        -- Pull Warning Sound (threatPullSoundKit; Raid Warning by default)
         local kit = DamageMeter.PULL_SOUNDS[db.threatPullSoundKit or "raidwarning"] or "RAID_WARNING"
         PlaySound(SOUNDKIT[kit] or SOUNDKIT.RAID_WARNING or 8959, "Master")
     end
@@ -1565,9 +1707,9 @@ local GROUP_TOKENS = { player = true, pet = true }
 for i = 1, 4 do GROUP_TOKENS["party" .. i] = true; GROUP_TOKENS["partypet" .. i] = true end
 for i = 1, 40 do GROUP_TOKENS["raid" .. i] = true; GROUP_TOKENS["raidpet" .. i] = true end
 
--- Whether a threat list event may be the shown mob's. (12-01 audit DM-1) Only a readable "no" is another mob: a
--- pair the game can't compare answers nil, and that dropped the event (a healer's target's-target list froze
--- until they fought themselves).
+-- Whether a threat list event may be the shown mob's. Only a readable "no" is another mob: a pair the game
+-- can't compare answers nil, and dropping that event would freeze a healer's target's-target list until they
+-- fight themselves.
 function DamageMeter.ThreatEventForMob(unit, mob)
     local same = UnitIsUnit(unit, mob)
     return not (canaccessvalue(same) and same == false)
@@ -1600,7 +1742,7 @@ threatDriver:SetScript("OnUpdate", function(self, elapsed)
     -- of its own: in a fight its list is redrawn twice a second anyway
     if threatSafety >= 0.5 then
         threatSafety = 0
-        -- (DM-1) also while that mob fights and you don't yet (a healer before the first heal)
+        -- also while that mob fights and you don't yet (a healer before the first heal)
         if not threatDirty and ThreatMob() == "targettarget" then
             local fighting = InCombatLockdown()
             if not fighting then
@@ -2602,7 +2744,7 @@ function DamageMeter:GROUP_LEFT()
     if C_DamageMeter and C_DamageMeter.ResetAllCombatSessions then pcall(C_DamageMeter.ResetAllCombatSessions) end
 end
 
--- (fedaygin 12-01) Auto Reset > Each Fight: a fight starting clears the meter, so it holds only that fight; the
+-- Auto Reset > Each Fight: a fight starting clears the meter, so it holds only that fight; the
 -- last one stays up until the next pull
 function DamageMeter:PLAYER_REGEN_DISABLED()
     local db = GetDb()
@@ -2689,7 +2831,7 @@ local function DownAlpha()
     local v = V and V.GetMinAlpha and V:GetMinAlpha("meter") or 0
     return math_max(0, math_min(1, (tonumber(v) or 0) / 100))
 end
--- Opacity (as every other Fading section has it, #195): how see-through the meter is when it
+-- Opacity (as every other Fading section has it): how see-through the meter is when it
 -- shows; never under its Faded Opacity. Edit Mode still shows it at full strength.
 local function UpAlpha()
     local V = ns.Visibility
@@ -3962,7 +4104,7 @@ local function TrimMeterDialog(dialog)
     -- applies it again as a fight starts and the meter can't come back until the fight ends, so the
     -- settings banner sends the player here to set it to Always (it was hidden, and they couldn't)
     -- Transparency the same way: under 100% (Blizzard's Modern preset sets 50) the meter stays see-through
-    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it (GitHub #227)
+    -- whatever FlareUI's Opacity says, and with the row hidden the player couldn't fix it
     local blocking, faint = DamageMeter.BlizzardSettingsWrong()
     local hidden = {
         [setting.Visibility] = not blocking,

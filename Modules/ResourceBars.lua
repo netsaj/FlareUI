@@ -1009,7 +1009,7 @@ local function LayoutBar(holder)
         absorb:SetStatusBarColor(a[1], a[2], a[3], K.ABSORB_COLOR[4])
         heal:SetStatusBarColor(h[1], h[2], h[3], K.HEAL_COLOR[4])
         -- the shield with no room after the health, over it (UnitFrames.lua UF.CreateOverAbsorb)
-        K.PlaceOverAbsorb(holder.OverAbsorb, bar, width, false, K.GetBarTexture(absorbTex))
+        K.PlaceOverAbsorb(holder.OverAbsorb, bar, width, false, K.GetBarTexture(absorbTex), a)
         -- the Damage Trail takes the bar's texture (set above) and fills the same way
         K.PlaceDamageTrail(holder.DamageTrail, false, RBC.trail)
         -- Bar Edge Glow (UnitFrames.lua UF.BarLook): the bar fills left to right
@@ -2379,7 +2379,7 @@ local function TimerTick(part, entry)
         part.second = nil
         return
     end
-    -- (Kelvan) refilling breath: the game's progress runs on past the timer's full amount; the text stops there
+    -- refilling breath: the game's progress runs on past the timer's full amount; the text stops there
     local max = readable(entry.max)
     if type(max) == "number" and ms > max then ms = max end
     -- a timer that drains faster (scale under -1) runs out sooner than its amount says
